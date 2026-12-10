@@ -16,8 +16,21 @@ class CompareModes {
         }
     }
     static void press(String title) {
-        controls.stream().filter(c -> c instanceof JButton b && title.equals(b.getText()))
-            .map(c -> (JButton)c).findFirst().orElseThrow().doClick(0);
+        button(title).doClick(0);
+    }
+    static JButton button(String title) {
+        return controls.stream().filter(c -> c instanceof JButton b && title.equals(b.getText()))
+            .map(c -> (JButton)c).findFirst().orElseThrow();
+    }
+    static void awaitEditor() throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        boolean[] ready = {false};
+        do {
+            SwingUtilities.invokeAndWait(() -> ready[0] = button("Раскрыть макросы").isEnabled());
+            if (ready[0]) return;
+            Thread.sleep(25);
+        } while (System.nanoTime() < deadline);
+        throw new AssertionError("GUI worker timeout");
     }
     static JFileChooser findChooser(Container root) {
         for (Component child : root.getComponents()) {
@@ -29,7 +42,7 @@ class CompareModes {
         }
         return null;
     }
-    static void choose(String button, Path file) {
+    static javax.swing.Timer choose(String button, Path file) {
         javax.swing.Timer timer = new javax.swing.Timer(100, e -> {
             for (Window w : Window.getWindows()) {
                 if (!w.isShowing()) continue;
@@ -43,7 +56,8 @@ class CompareModes {
             }
         });
         timer.start();
-        try { press(button); } finally { timer.stop(); }
+        press(button);
+        return timer;
     }
     static JTextArea area(boolean editable) {
         return controls.stream().filter(c -> c instanceof JTextArea a && a.isEditable()==editable)
@@ -104,25 +118,42 @@ class CompareModes {
             collect(frame[0]);
             checkHelp(frame[0], variant);
             press("Следующий шаг");
-            if (variant.equals("38")) {
-                press("До конца прохода");
+        });
+        if (variant.equals("38")) {
+            SwingUtilities.invokeAndWait(() -> press("До конца прохода"));
+            awaitEditor();
+            SwingUtilities.invokeAndWait(() -> {
                 require(area(false).getText().isEmpty(),"pass 1 emitted code");
                 require(controls.stream().anyMatch(c -> c instanceof JTable t && t.getRowCount()>1),"macro table empty");
-            }
+                press("До конца прохода");
+            });
+            awaitEditor();
+            String demoOutput = normalized(Files.readString(Path.of("examples/result.asm")));
+            SwingUtilities.invokeAndWait(() ->
+                require(normalized(area(false).getText()).equals(demoOutput), "pass 2 output"));
+        }
+        SwingUtilities.invokeAndWait(() -> {
             press("Заново");
             require(controls.stream().noneMatch(c -> c instanceof JTable t && t.getRowCount()>0),"reset");
         });
         Path demo = Path.of("src/main/resources/demo.asm");
         Path saved = scratch.resolve("gui saved.asm");
+        SwingUtilities.invokeAndWait(() -> choose("Открыть", demo).stop());
+        String demoInput = normalized(Files.readString(demo));
         SwingUtilities.invokeAndWait(() -> {
-            choose("Открыть", demo);
-            try {
-                require(normalized(area(true).getText()).equals(normalized(Files.readString(demo))),"GUI open");
-                press("Раскрыть макросы");
-                choose("Сохранить результат", saved);
-                require(normalized(Files.readString(saved)).equals(normalized(Files.readString(Path.of("examples/result.asm")))),"GUI save");
-            } catch (java.io.IOException ex) { throw new RuntimeException(ex); }
+            require(normalized(area(true).getText()).equals(demoInput),"GUI open");
+            press("Раскрыть макросы");
+            require(!button("Раскрыть макросы").isEnabled(), "processing should run in the background");
         });
+        awaitEditor();
+        javax.swing.Timer[] saveTimer = new javax.swing.Timer[1];
+        SwingUtilities.invokeAndWait(() -> saveTimer[0] = choose("Сохранить результат", saved));
+        try {
+            awaitEditor();
+            require(normalized(Files.readString(saved)).equals(normalized(Files.readString(Path.of("examples/result.asm")))),"GUI save");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> saveTimer[0].stop());
+        }
         Files.delete(saved);
         System.out.println("OK CLI keys and F1 help");
         try (var files=Files.list(Path.of("examples/audit"))) {
@@ -150,6 +181,9 @@ class CompareModes {
                 SwingUtilities.invokeAndWait(() -> {
                     area(true).setText(source);
                     press("Раскрыть макросы");
+                });
+                awaitEditor();
+                SwingUtilities.invokeAndWait(() -> {
                     if (error) require(controls.stream().anyMatch(c -> c instanceof JLabel l && l.getText()!=null && l.getText().startsWith(diagnostic)),file+" GUI diagnostic");
                     else require(area(false).getText().equals(expected),file+" GUI output");
                 });

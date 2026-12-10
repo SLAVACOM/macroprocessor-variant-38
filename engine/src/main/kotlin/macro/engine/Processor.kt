@@ -18,8 +18,20 @@ interface Processor : BatchProcessor {
 
 interface ProcessingSession {
     val pass: Int
-    fun steps(source: String): Sequence<Int>
+    fun steps(source: String): Sequence<ProcessingEvent>
     fun result(): String
-    fun definitions(): List<List<String>>
-    fun globals(): List<List<String>>
+    fun definitions(): List<DefinitionSnapshot>
+    fun globals(): List<VariableSnapshot>
 }
+
+
+sealed interface ProcessingEvent {
+    val sourceLine: Int? get() = null
+}
+
+data class LineProcessed(override val sourceLine: Int) : ProcessingEvent
+data class DefinitionRegistered(override val sourceLine: Int) : ProcessingEvent
+data class PassCompleted(val pass: Int) : ProcessingEvent
+
+data class DefinitionSnapshot(val header: String, val body: List<String>)
+data class VariableSnapshot(val name: String, val value: Int)

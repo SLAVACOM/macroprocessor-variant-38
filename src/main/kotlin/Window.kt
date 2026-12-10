@@ -1,6 +1,9 @@
+import macro.engine.PassCompleted
+import macro.engine.ProcessingEvent
 import macro.engine.Processor
 import java.awt.BorderLayout
 import java.awt.Dimension
+import java.util.concurrent.ExecutionException
 import javax.swing.*
 
 fun window(processor: Processor) {
@@ -26,13 +29,15 @@ fun window(processor: Processor) {
     }
     val status = JLabel("Готов к обработке")
     val tools = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT))
+    val editingButtons = mutableListOf<JButton>()
     fun button(title: String, action: () -> Unit) = JButton(title).apply {
         addActionListener { try { action() } catch (e: Exception) { status.text = e.message } }
         tools.add(this)
+        editingButtons.add(this)
     }
     val chooser = JFileChooser()
     var session = processor.newSession()
-    var iterator: Iterator<Int>? = null
+    var iterator: Iterator<ProcessingEvent>? = null
     var completed = false
     fun reset() {
         session = processor.newSession()
@@ -44,31 +49,59 @@ fun window(processor: Processor) {
         status.text = "Готов к обработке"
         source.select(0,0)
     }
+    fun <T> inBackground(work: () -> T, finish: (T) -> Unit) {
+        editingButtons.forEach { it.isEnabled = false }
+        source.isEditable = false
+        object : SwingWorker<T, Void>() {
+            override fun doInBackground(): T = work()
+            override fun done() {
+                try {
+                    finish(get())
+                } catch (e: ExecutionException) {
+                    status.text = (e.cause ?: e).message
+                } catch (e: Exception) {
+                    status.text = e.message
+                } finally {
+                    source.isEditable = true
+                    editingButtons.forEach { it.isEnabled = true }
+                }
+            }
+        }.execute()
+    }
+
     fun advance(single: Boolean, onePass: Boolean = false) {
         if (completed) return
         val cursor = iterator ?: session.steps(source.text).iterator().also { iterator = it }
-        var line = -1
-        try {
+        var event: ProcessingEvent? = null
+        fun consume(): Exception? = try {
             do {
                 if (!cursor.hasNext()) { completed = true; break }
-                line = cursor.next()
-                if (line == 0 && onePass) break
+                event = cursor.next()
+                if (onePass && event is PassCompleted) break
             } while (!single)
-            status.text = when {
-                completed -> "Обработка завершена · вариант 38"
-                line == 0 -> "Первый проход завершён · таблица определений готова"
-                else -> "Проход ${session.pass} · строка $line"
-            }
+            null
         } catch (e: Exception) {
             completed = true
-            status.text = e.message
+            e
         }
-        showRows(macros, session.definitions().flatMap { (header, body) ->
-            body.lines().mapIndexed { i, text -> listOf(if (i == 0) header else "", text) }
-        })
-        showRows(variables, session.globals())
-        result.text = session.result()
-        if (line > 0) source.select(source.getLineStartOffset(line-1), source.getLineEndOffset(line-1))
+
+        fun display(error: Exception?) {
+            val line = event?.sourceLine
+            status.text = when {
+                error != null -> error.message
+                completed -> "Обработка завершена · вариант 38"
+                event is PassCompleted -> "Первый проход завершён · таблица определений готова"
+                else -> "Проход ${session.pass} · строка $line"
+            }
+            showRows(macros, session.definitions().flatMap { definition ->
+                definition.body.mapIndexed { i, text -> listOf(if (i == 0) definition.header else "", text) }
+            })
+            showRows(variables, session.globals().map { listOf(it.name, it.value.toString()) })
+            result.text = session.result()
+            if (line != null) source.select(source.getLineStartOffset(line - 1), source.getLineEndOffset(line - 1))
+        }
+
+        if (single) display(consume()) else inBackground(::consume, ::display)
     }
     source.document.addDocumentListener(object : javax.swing.event.DocumentListener {
         override fun insertUpdate(e: javax.swing.event.DocumentEvent) = reset()
@@ -81,8 +114,11 @@ fun window(processor: Processor) {
     button("Раскрыть макросы") { advance(false) }
     button("Заново") { reset() }
     button("Сохранить результат") {
-        val expanded = processor.process(source.text)
-        if (chooser.showSaveDialog(frame) == JFileChooser.APPROVE_OPTION) chooser.selectedFile.writeText(expanded + "\n")
+        val input = source.text
+        inBackground({ processor.process(input) }) { expanded ->
+            if (chooser.showSaveDialog(frame) == JFileChooser.APPROVE_OPTION)
+                chooser.selectedFile.writeText(expanded + "\n")
+        }
     }
     val help = object : AbstractAction("Справка (F1)") {
         override fun actionPerformed(event: java.awt.event.ActionEvent?) {
@@ -118,4 +154,3 @@ fun window(processor: Processor) {
     frame.setLocationRelativeTo(null)
     frame.isVisible = true
 }
-
