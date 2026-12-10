@@ -1,0 +1,106 @@
+name: Build and release desktop packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  APP_NAME: Macro38
+
+jobs:
+  package:
+    name: Package ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            target: windows-x64
+          - runner: macos-15
+            target: macos-arm64
+            architecture: arm64
+          - runner: macos-15-intel
+            target: macos-x64
+            architecture: x86_64
+    env:
+      ARCHIVE: Macro38-${{ matrix.target }}.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build and check the Windows package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\gradlew.bat --no-daemon build packageWindows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $package = "build/windows/$env:APP_NAME"
+          $actual = Join-Path $env:RUNNER_TEMP 'result.asm'
+          & "$package/$env:APP_NAME-CLI.exe" -input_file src/main/resources/demo.asm -output_file $actual
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Content $actual -Raw).Trim() -ne (Get-Content examples/result.asm -Raw).Trim()) {
+            throw 'The packaged Windows launcher produced an unexpected result.'
+          }
+          if (!(Test-Path "$package/$env:APP_NAME.exe")) {
+            throw 'The Windows package has no graphical launcher.'
+          }
+          Compress-Archive -LiteralPath $package -DestinationPath $env:ARCHIVE
+
+      - name: Build and check the macOS package
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          PACKAGE_ARCH: ${{ matrix.architecture }}
+        run: |
+          sh ./gradlew --no-daemon build packageMac
+          package="build/macos/$APP_NAME.app"
+          launcher="$package/Contents/MacOS/$APP_NAME"
+          test "$(lipo -archs "$launcher")" = "$PACKAGE_ARCH"
+          "$launcher" -input_file src/main/resources/demo.asm -output_file "$RUNNER_TEMP/result.asm"
+          diff -u examples/result.asm "$RUNNER_TEMP/result.asm"
+          ditto -c -k --sequesterRsrc --keepParent "$package" "$ARCHIVE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish GitHub release
+    needs: package
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish verified packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$APP_NAME $GITHUB_REF_NAME" \
+            --notes "Windows x64 and macOS (Apple Silicon and Intel). Java 17 is included. Extract the entire ZIP archive before running the application." \
+            "packages/$APP_NAME-windows-x64.zip" \
+            "packages/$APP_NAME-macos-arm64.zip" \
+            "packages/$APP_NAME-macos-x64.zip"
