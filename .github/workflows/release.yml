@@ -32,10 +32,10 @@ jobs:
     env:
       ARCHIVE: Macro38-${{ matrix.target }}.zip
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -51,7 +51,9 @@ jobs:
           $actual = Join-Path $env:RUNNER_TEMP 'result.asm'
           & "$package/$env:APP_NAME-CLI.exe" -input_file src/main/resources/demo.asm -output_file $actual
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ((Get-Content $actual -Raw).Trim() -ne (Get-Content examples/result.asm -Raw).Trim()) {
+          $actualText = (Get-Content $actual -Raw).Replace("`r`n", "`n")
+          $expectedText = (Get-Content examples/result.asm -Raw).Replace("`r`n", "`n")
+          if (![string]::Equals($actualText, $expectedText, [StringComparison]::Ordinal)) {
             throw 'The packaged Windows launcher produced an unexpected result.'
           }
           if (!(Test-Path "$package/$env:APP_NAME.exe")) {
@@ -73,7 +75,7 @@ jobs:
           diff -u examples/result.asm "$RUNNER_TEMP/result.asm"
           ditto -c -k --sequesterRsrc --keepParent "$package" "$ARCHIVE"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.target }}
           path: ${{ env.ARCHIVE }}
@@ -89,7 +91,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: packages
           merge-multiple: true
