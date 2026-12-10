@@ -19,7 +19,12 @@ import javax.swing.JTextArea
 import javax.swing.KeyStroke
 import javax.swing.SwingWorker
 
-/** Открывает редактор и показывает состояние пошагового сеанса макрообработки. */
+/**
+ * Открывает редактор и отображает состояние пошагового сеанса макрообработки.
+ * Функция вызывается в потоке событий Swing.
+ *
+ * @param processor движок, создающий сеансы для редактора.
+ */
 fun window(processor: Processor) {
     val frame = JFrame("Макропроцессор · вариант 38")
     val source = JTextArea(Processor::class.java.getResource("/demo.asm")!!.readText())
@@ -28,6 +33,13 @@ fun window(processor: Processor) {
     source.font = mono
     result.font = mono
 
+    /**
+     * Создаёт панель с рамкой и заголовком.
+     *
+     * @param title заголовок рамки.
+     * @param child содержимое панели.
+     * @return готовая панель.
+     */
     fun panel(
         title: String,
         child: JComponent,
@@ -36,9 +48,22 @@ fun window(processor: Processor) {
         add(child)
     }
 
+    /**
+     * Создаёт таблицу с нередактируемыми ячейками.
+     *
+     * @param headers названия столбцов.
+     * @return таблица для отображения состояния сеанса.
+     */
     fun table(vararg headers: String) =
         JTable(
             object : javax.swing.table.DefaultTableModel(headers, 0) {
+                /**
+                 * Запрещает редактирование ячеек.
+                 *
+                 * @param row индекс строки.
+                 * @param column индекс столбца.
+                 * @return false для любой ячейки.
+                 */
                 override fun isCellEditable(
                     row: Int,
                     column: Int,
@@ -51,6 +76,12 @@ fun window(processor: Processor) {
     val macros = table("Определение", "Строка тела")
     val variables = table("Имя", "Значение")
 
+    /**
+     * Заменяет содержимое таблицы.
+     *
+     * @param table таблица с моделью DefaultTableModel.
+     * @param rows новые строки в порядке отображения.
+     */
     fun showRows(
         table: JTable,
         rows: List<List<String>>,
@@ -61,8 +92,17 @@ fun window(processor: Processor) {
     }
     val status = JLabel("Готов к обработке")
     val tools = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT))
+
+    /** Кнопки, блокируемые на время фоновой обработки. */
     val editingButtons = mutableListOf<JButton>()
 
+    /**
+     * Добавляет кнопку на панель и в список блокируемых элементов.
+     *
+     * @param title текст на кнопке.
+     * @param action действие, выполняемое при нажатии.
+     * @return зарегистрированная кнопка.
+     */
     fun button(
         title: String,
         action: () -> Unit,
@@ -78,10 +118,17 @@ fun window(processor: Processor) {
         editingButtons.add(this)
     }
     val chooser = JFileChooser()
+
+    /** Сеанс, связанный с текущим текстом исходника. */
     var session = processor.newSession()
+
+    /** Позиция в потоке событий текущего сеанса. */
     var iterator: Iterator<ProcessingEvent>? = null
+
+    /** Признак того, что сеанс завершился или остановлен ошибкой. */
     var completed = false
 
+    /** Заменяет сеанс и очищает вывод, снятые с него таблицы и выделение строки. */
     fun reset() {
         session = processor.newSession()
         iterator = null
@@ -93,6 +140,13 @@ fun window(processor: Processor) {
         source.select(0, 0)
     }
 
+    /**
+     * Выполняет работу вне потока событий, временно блокируя редактирование.
+     *
+     * @param T тип результата фоновой операции.
+     * @param work вычисление, выполняемое рабочим потоком.
+     * @param finish обработчик успешного результата, вызываемый в потоке событий.
+     */
     fun <T> inBackground(
         work: () -> T,
         finish: (T) -> Unit,
@@ -100,8 +154,10 @@ fun window(processor: Processor) {
         editingButtons.forEach { it.isEnabled = false }
         source.isEditable = false
         object : SwingWorker<T, Void>() {
+            /** Выполняет переданное вычисление в рабочем потоке SwingWorker. */
             override fun doInBackground(): T = work()
 
+            /** Передаёт результат в поток событий и снимает блокировку редактора. */
             override fun done() {
                 try {
                     finish(get())
@@ -117,6 +173,12 @@ fun window(processor: Processor) {
         }.execute()
     }
 
+    /**
+     * Продвигает сеанс и обновляет редактор, сохраняя позицию для следующего шага.
+     *
+     * @param single true для одного события, false для фонового раскрытия.
+     * @param onePass true для остановки на ближайшей границе прохода.
+     */
     fun advance(
         single: Boolean,
         onePass: Boolean = false,
@@ -125,6 +187,11 @@ fun window(processor: Processor) {
         val cursor = iterator ?: session.steps(source.text).iterator().also { iterator = it }
         var event: ProcessingEvent? = null
 
+        /**
+         * Продвигает курсор и запоминает последнее событие для отображения.
+         *
+         * @return ошибка обработки или null при успешном продвижении.
+         */
         fun consume(): Exception? =
             try {
                 do {
@@ -141,6 +208,11 @@ fun window(processor: Processor) {
                 e
             }
 
+        /**
+         * Обновляет состояние, таблицы, выход и выделение строки в потоке событий.
+         *
+         * @param error ошибка, остановившая обработку, или null.
+         */
         fun display(error: Exception?) {
             val line = event?.sourceLine
             status.text =
@@ -165,10 +237,25 @@ fun window(processor: Processor) {
     }
     source.document.addDocumentListener(
         object : javax.swing.event.DocumentListener {
+            /**
+             * Сбрасывает состояние после вставки текста.
+             *
+             * @param e событие изменения исходника.
+             */
             override fun insertUpdate(e: javax.swing.event.DocumentEvent) = reset()
 
+            /**
+             * Сбрасывает состояние после удаления текста.
+             *
+             * @param e событие изменения исходника.
+             */
             override fun removeUpdate(e: javax.swing.event.DocumentEvent) = reset()
 
+            /**
+             * Сбрасывает состояние после изменения атрибутов документа.
+             *
+             * @param e событие изменения исходника.
+             */
             override fun changedUpdate(e: javax.swing.event.DocumentEvent) = reset()
         },
     )
@@ -185,8 +272,14 @@ fun window(processor: Processor) {
             }
         }
     }
+    /** Действие открытия встроенного справочника для кнопки и клавиши F1. */
     val help =
         object : AbstractAction("Справка (F1)") {
+            /**
+             * Открывает справочник макроязыка и режимов запуска.
+             *
+             * @param event событие кнопки или клавиши.
+             */
             override fun actionPerformed(event: java.awt.event.ActionEvent?) {
                 val text = Processor::class.java.getResource("/help.txt")!!.readText()
                 val area =

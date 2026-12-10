@@ -16,6 +16,13 @@ interface Processor : BatchProcessor {
     /** Создаёт независимый сеанс с пустыми таблицами и выходом. */
     fun newSession(): ProcessingSession
 
+    /**
+     * Создаёт сеанс и полностью исчерпывает его последовательность событий.
+     *
+     * @param source исходный текст программы.
+     * @return результат обработки всех проходов.
+     * @throws IllegalStateException если исходник содержит ошибку.
+     */
     override fun process(source: String): String {
         val session = newSession()
         session.steps(source).forEach { }
@@ -28,6 +35,7 @@ interface Processor : BatchProcessor {
  * выполняться последовательно. Снимки таблиц отражают последний выполненный шаг.
  */
 interface ProcessingSession {
+    /** Номер текущего прохода, начиная с единицы. */
     val pass: Int
 
     /**
@@ -38,10 +46,13 @@ interface ProcessingSession {
      */
     fun steps(source: String): Sequence<ProcessingEvent>
 
+    /** Возвращает накопленный вывод со строками, разделёнными LF. */
     fun result(): String
 
+    /** Возвращает снимок таблицы определений в порядке регистрации. */
     fun definitions(): List<DefinitionSnapshot>
 
+    /** Возвращает снимок текущих значений глобальных переменных. */
     fun globals(): List<VariableSnapshot>
 }
 
@@ -51,28 +62,51 @@ sealed interface ProcessingEvent {
     val sourceLine: Int? get() = null
 }
 
-/** Обработана очередная строка программы или раскрываемого тела. */
+/**
+ * Обработана очередная строка программы или раскрываемого тела.
+ *
+ * @property sourceLine номер строки в исходнике, начиная с единицы.
+ */
 data class LineProcessed(
     override val sourceLine: Int,
 ) : ProcessingEvent
 
-/** Определение добавлено в таблицу макросов. */
+/**
+ * Определение добавлено в таблицу макросов.
+ *
+ * @property sourceLine номер заголовка в исходнике, начиная с единицы.
+ */
 data class DefinitionRegistered(
     override val sourceLine: Int,
 ) : ProcessingEvent
 
-/** Завершён этап обработки с номером [pass]. */
+/**
+ * Завершён промежуточный проход.
+ *
+ * @property pass номер завершённого прохода.
+ */
 data class PassCompleted(
+    /** Номер текущего прохода, начиная с единицы. */
     val pass: Int,
 ) : ProcessingEvent
 
-/** Заголовок и строки тела одного зарегистрированного макроса. */
+/**
+ * Снимок одного зарегистрированного макроса.
+ *
+ * @property header заголовок с именем и значениями параметров по умолчанию.
+ * @property body строки тела для отображения в редакторе.
+ */
 data class DefinitionSnapshot(
     val header: String,
     val body: List<String>,
 )
 
-/** Текущее значение глобальной переменной макропроцессора. */
+/**
+ * Снимок глобальной переменной макропроцессора.
+ *
+ * @property name нормализованное имя.
+ * @property value текущее целочисленное значение.
+ */
 data class VariableSnapshot(
     val name: String,
     val value: Int,

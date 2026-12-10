@@ -1,23 +1,49 @@
 package macro.engine
 
+/** Распознаёт ссылку на параметр или глобальную переменную после знака доллара. */
 private val reference = Regex("""\x24([A-Za-z_]\w*)""")
+
+/** Выделяет два операнда и оператор отношения. */
 private val condition = Regex("""(\S+?)\s*(<=|>=|==|!=|<>|=|<|>)\s*(\S+)""")
 
+/** Находит имена, которые можно заменить в операндах выходной команды. */
 private val operandSymbol = Regex("""\b[A-Z_]\w*\b""")
 
 /** Выполняет директивы и накапливает результат и значения переменных одного сеанса. */
 internal class Expansion {
+    /** Значения глобальных переменных текущего сеанса. */
     private val variables = mutableMapOf<String, Int>()
+
+    /** Сформированные строки выходного текста. */
     private val output = mutableListOf<String>()
+
+    /** Резервирует имена на протяжении всего сеанса. */
     private val labelAllocator = LabelAllocator()
+
+    /** Суммарное число выполненных шагов внутри раскрываемых макросов. */
     private var expandedSteps = 0
 
+    /**
+     * Резервирует явные исходные метки до первого раскрытия.
+     *
+     * @param lines строки всего исходника.
+     */
     fun reserveSourceLabels(lines: List<Line>) = labelAllocator.reserveSourceLabels(lines)
 
+    /** Возвращает накопленный вывод со строками, разделёнными LF. */
     fun result(): String = output.joinToString("\n")
 
+    /** Возвращает снимок текущих значений глобальных переменных. */
     fun globals(): List<VariableSnapshot> = variables.map { (name, value) -> VariableSnapshot(name, value) }
 
+    /**
+     * Обрабатывает обычную строку либо раскрывает связанный с ней макрос.
+     *
+     * @param line команда или вызов в основной программе.
+     * @param macro найденное определение либо null для обычной строки.
+     * @return ленивые события исполнения с позициями исходника.
+     * @throws IllegalStateException при ошибке макроязыка, обнаруженной при итерации.
+     */
     fun process(
         line: Line,
         macro: Definition?,
@@ -70,6 +96,15 @@ internal class Expansion {
             }
         }
 
+    /**
+     * Выполняет текстовые подстановки. Параметр имеет приоритет перед переменной.
+     *
+     * @param text текст с подстановками.
+     * @param params действующие параметры раскрытия.
+     * @param line строка для диагностики.
+     * @return текст после замены ссылок.
+     * @throws IllegalStateException если имя ссылки неизвестно.
+     */
     private fun value(
         text: String,
         params: Map<String, String>,
@@ -80,6 +115,15 @@ internal class Expansion {
             params[key] ?: variables[key]?.toString() ?: line.fail("Неизвестное имя $key")
         }
 
+    /**
+     * Разрешает операнд в целочисленное значение.
+     *
+     * @param token литерал, имя переменной или текст с подстановкой.
+     * @param params действующие параметры раскрытия.
+     * @param line строка для диагностики.
+     * @return значение переменной или целое число из операнда.
+     * @throws IllegalStateException если операнд не разрешается в целое число.
+     */
     private fun number(
         token: String,
         params: Map<String, String>,
@@ -89,6 +133,14 @@ internal class Expansion {
         return variables[resolved] ?: resolved.toIntOrNull() ?: line.fail("Ожидается целое число")
     }
 
+    /**
+     * Вычисляет условие директивы с двумя числовыми операндами.
+     *
+     * @param line строка условной директивы.
+     * @param params действующие параметры раскрытия.
+     * @return признак истинности заданного сравнения.
+     * @throws IllegalStateException если условие или его операнды некорректны.
+     */
     private fun test(
         line: Line,
         params: Map<String, String>,
@@ -107,6 +159,13 @@ internal class Expansion {
         }
     }
 
+    /**
+     * Выполняет VAR, SET, INC или DEC и обновляет таблицу переменных.
+     *
+     * @param line директива изменения переменной.
+     * @param params действующие параметры раскрытия.
+     * @throws IllegalStateException если операнды некорректны или переменная не объявлена.
+     */
     private fun change(
         line: Line,
         params: Map<String, String>,
@@ -124,6 +183,14 @@ internal class Expansion {
             }
     }
 
+    /**
+     * Проверяет обычную команду и добавляет выходную строку после подстановок.
+     *
+     * @param line команда для выходного текста.
+     * @param params действующие параметры раскрытия.
+     * @param labels соответствия исходных и выделенных имён меток.
+     * @throws IllegalStateException если команда, её подстановка или адрес START недопустимы.
+     */
     private fun emit(
         line: Line,
         params: Map<String, String>,
@@ -134,6 +201,7 @@ internal class Expansion {
         if (words.first() !in instructions && words.getOrNull(1) != "START") {
             line.fail("Неизвестная команда или недопустимый макровызов")
         }
+        /** Возвращает накопленный вывод со строками, разделёнными LF. */
         val result = value(command, params, line)
         val startAt =
             when {

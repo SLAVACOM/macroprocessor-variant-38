@@ -1,5 +1,6 @@
 package macro.engine
 
+/** Мнемоники и директивы ассемблера, разрешённые в выходном тексте. */
 internal val instructions =
     setOf(
         "ADD",
@@ -28,14 +29,25 @@ internal val instructions =
         "SAVER1",
         "SAVER2",
     )
+
+/** Зарезервированные слова, которые нельзя использовать как имена макросов. */
 internal val directives = setOf("IF", "ELSE", "ENDIF", "VAR", "SET", "INC", "DEC", "AIF", "AGO", "MEND", "MACRO")
+
+/** Директивы макроязыка, допустимые внутри тела для этого варианта. */
 private val bodyDirectives = setOf("IF", "ELSE", "ENDIF", "VAR", "SET", "INC", "DEC")
 
-/** Зарегистрированный макрос с проверенным телом и готовой картой переходов. */
+/**
+ * Зарегистрированный макрос с проверенным телом и готовой картой переходов.
+ *
+ * @property params имена параметров и их значения по умолчанию.
+ * @property body команды тела в исходном порядке.
+ * @throws IllegalStateException если тело содержит недопустимую команду или блок.
+ */
 internal class Definition(
     val params: Map<String, String>,
     val body: List<Line>,
 ) {
+    /** Карта переходов с индексами команд в теле. */
     val jumps = jumps(body)
 
     init {
@@ -48,6 +60,13 @@ internal class Definition(
     }
 }
 
+/**
+ * Сопоставляет директивы управления с их границами с помощью стека.
+ *
+ * @param body строки тела в порядке исполнения.
+ * @return переходы между индексами открывающих и завершающих директив.
+ * @throws IllegalStateException при незакрытом блоке, лишней границе или нарушении вложенности.
+ */
 private fun jumps(body: List<Line>): Map<Int, Int> {
     val stack = mutableListOf<Int>()
     val links = mutableMapOf<Int, Int>()

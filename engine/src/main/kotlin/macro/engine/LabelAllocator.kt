@@ -2,13 +2,29 @@ package macro.engine
 
 /** Резервирует исходные имена и выделяет уникальные имена меток на весь сеанс. */
 internal class LabelAllocator {
+    /** Исходные и уже выделенные имена, которые нельзя использовать повторно. */
     private val reservedLabels = mutableSetOf<String>()
+
+    /** Порядковый номер следующего раскрытия, начиная с нуля. */
     private var nextExpansion = 0
 
+    /**
+     * Добавляет явные исходные метки в общий резерв имён.
+     *
+     * @param lines нормализованные строки исходника.
+     */
     fun reserveSourceLabels(lines: List<Line>) {
         lines.mapNotNullTo(reservedLabels) { it.label }
     }
 
+    /**
+     * Выделяет имена меток для очередного вызова макроса.
+     *
+     * @param macroName имя вызываемого макроса.
+     * @param body строки его тела.
+     * @return соответствия исходных и выделенных имён.
+     * @throws IllegalStateException если две строки тела объявляют одинаковую метку.
+     */
     fun forExpansion(
         macroName: String,
         body: List<Line>,
@@ -23,6 +39,12 @@ internal class LabelAllocator {
         return names
     }
 
+    /**
+     * Выбирает и резервирует первое свободное имя, при необходимости с числовым суффиксом.
+     *
+     * @param base предпочтительное имя.
+     * @return зарезервированное имя.
+     */
     private fun uniqueLabel(base: String): String {
         var candidate = base
         var suffix = 1
