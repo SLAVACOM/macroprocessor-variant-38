@@ -1,0 +1,3 @@
+M MACRO
+AGO %DONE
+MEND

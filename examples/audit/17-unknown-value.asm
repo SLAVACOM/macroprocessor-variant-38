@@ -1,0 +1,4 @@
+M MACRO
+ADD $X 1
+MEND
+M

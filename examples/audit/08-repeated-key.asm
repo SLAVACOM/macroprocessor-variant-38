@@ -1,0 +1,4 @@
+M MACRO X=1
+NOP
+MEND
+M X=1 X=2

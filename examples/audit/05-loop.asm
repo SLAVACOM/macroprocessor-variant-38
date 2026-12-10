@@ -1,0 +1,9 @@
+M MACRO N=0
+VAR I 0
+WHILE $I<$N
+ADD $I 1
+INC I
+ENDW
+MEND
+M
+M N=2

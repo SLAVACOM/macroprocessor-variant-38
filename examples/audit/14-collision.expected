@@ -1,0 +1,2 @@
+ADD_M_0: ADD 1 2
+JMP ADD_M_0

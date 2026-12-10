@@ -1,0 +1,4 @@
+L_M_0: ADD 3 8
+JMP L_M_0
+L_M_1: ADD 1 2
+JMP L_M_1

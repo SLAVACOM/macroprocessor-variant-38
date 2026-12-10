@@ -1,0 +1,75 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.3.21'
+    id 'application'
+}
+repositories { mavenCentral() }
+kotlin { jvmToolchain(17) }
+application { mainClass = 'MainKt' }
+dependencies { implementation project(':engine') }
+
+def appName = "Macro${project.name.split('-').last()}"
+def java17 = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(17)
+}
+
+def installedApp = tasks.named('installDist').map { it.destinationDir }
+def consoleLauncher = layout.projectDirectory.file('gradle/windows-console.properties')
+
+def registerAppImage = { String taskName, String platform, String outputFolder, String imageName,
+                         String packager, List launcherOptions ->
+    def destinationDirectory = layout.buildDirectory.dir(outputFolder)
+    tasks.register(taskName, Exec) {
+        group = 'distribution'
+        description = "Builds a portable ${platform} application with its own Java runtime."
+        dependsOn tasks.named('installDist')
+        inputs.dir(installedApp)
+        if (platform == 'Windows') inputs.file(consoleLauncher)
+        outputs.dir(destinationDirectory.map { it.dir(imageName) })
+
+        File stagingDirectory
+        doFirst {
+            if (!System.getProperty('os.name').startsWith(platform == 'macOS' ? 'Mac' : platform)) {
+                throw new GradleException("$taskName must run on $platform.")
+            }
+            def jpackage = java17.get().metadata.installationPath.file("bin/$packager").asFile
+            if (!jpackage.isFile()) {
+                throw new GradleException("Use a full JDK 17 with jpackage to package the $platform application.")
+            }
+            stagingDirectory = java.nio.file.Files.createTempDirectory(temporaryDir.toPath(), 'image-').toFile()
+            commandLine([jpackage, '--type', 'app-image', '--name', appName,
+                '--dest', stagingDirectory, '--input', new File(installedApp.get(), 'lib'),
+                '--main-jar', tasks.named('jar').get().archiveFileName.get(),
+                '--main-class', application.mainClass.get()] + launcherOptions)
+        }
+        doLast {
+            def files = java.nio.file.Files
+            def destination = destinationDirectory.get().asFile.toPath()
+            files.createDirectories(destination)
+            def image = destination.resolve(imageName)
+            def backupDirectory = files.createTempDirectory(destination, '.previous-')
+            def backup = backupDirectory.resolve(imageName)
+            try {
+                if (files.exists(image)) {
+                    try {
+                        files.move(image, backup)
+                    } catch (IOException cause) {
+                        throw new GradleException("Close ${appName} before rebuilding.", cause)
+                    }
+                }
+                try {
+                    files.move(stagingDirectory.toPath().resolve(imageName), image)
+                } catch (IOException cause) {
+                    if (files.exists(backup)) files.move(backup, image)
+                    throw cause
+                }
+            } finally {
+                if (files.exists(image) || !files.exists(backup)) delete backupDirectory.toFile()
+                delete stagingDirectory
+            }
+        }
+    }
+
+}
+registerAppImage('packageWindows', 'Windows', 'windows', appName, 'jpackage.exe',
+    ['--add-launcher', "${appName}-CLI=${consoleLauncher.asFile}"])
+registerAppImage('packageMac', 'macOS', 'macos', "${appName}.app", 'jpackage', [])

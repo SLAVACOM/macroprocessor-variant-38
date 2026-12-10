@@ -1,0 +1,8 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+*.iml
+~$*.docx
+/Report-38.docx
+/Report-38-template.docx
