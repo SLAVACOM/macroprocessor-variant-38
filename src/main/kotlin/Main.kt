@@ -6,6 +6,9 @@ fun createProcessor(): Processor = TwoPassProcessor()
 
 fun main(args: Array<String>) {
     val processor = createProcessor()
-    if (args.isEmpty()) SwingUtilities.invokeLater { window(processor) }
-    else runCli(args, processor)
+    if (args.isEmpty()) {
+        SwingUtilities.invokeLater { window(processor) }
+    } else {
+        runCli(args, processor)
+    }
 }

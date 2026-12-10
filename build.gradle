@@ -1,11 +1,28 @@
 plugins {
     id 'org.jetbrains.kotlin.jvm' version '2.3.21'
     id 'application'
+    id 'com.diffplug.spotless' version '8.12.0'
 }
 repositories { mavenCentral() }
 kotlin { jvmToolchain(17) }
 application { mainClass = 'MainKt' }
 dependencies { implementation project(':engine') }
+
+spotless {
+    kotlin {
+        target 'src/**/*.kt', 'engine/src/**/*.kt'
+        ktlint()
+    }
+    java {
+        target 'checks/**/*.java'
+        googleJavaFormat('1.24.0')
+    }
+    format 'gradleScripts', {
+        target 'build.gradle', 'settings.gradle', 'engine/build.gradle'
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
 
 def appName = "Macro${project.name.split('-').last()}"
 def java17 = javaToolchains.launcherFor {

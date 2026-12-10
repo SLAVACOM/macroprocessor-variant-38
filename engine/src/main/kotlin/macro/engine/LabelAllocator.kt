@@ -1,5 +1,6 @@
 package macro.engine
 
+/** Резервирует исходные имена и выделяет уникальные имена меток на весь сеанс. */
 internal class LabelAllocator {
     private val reservedLabels = mutableSetOf<String>()
     private var nextExpansion = 0
@@ -8,7 +9,10 @@ internal class LabelAllocator {
         lines.mapNotNullTo(reservedLabels) { it.label }
     }
 
-    fun forExpansion(macroName: String, body: List<Line>): Map<String, String> {
+    fun forExpansion(
+        macroName: String,
+        body: List<Line>,
+    ): Map<String, String> {
         val names = mutableMapOf<String, String>()
         for (line in body) {
             val name = line.label ?: continue
