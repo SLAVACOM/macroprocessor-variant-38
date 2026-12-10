@@ -50,6 +50,7 @@ internal class Expansion {
     ): Sequence<ProcessingEvent> =
         sequence {
             if (macro == null) {
+                checkForbiddenDirective(line)
                 if (line.op in setOf("VAR", "SET", "INC", "DEC")) {
                     change(line, emptyMap())
                 } else {

@@ -202,16 +202,42 @@ class CompareModes {
         });
     Path demo = Path.of("src/main/resources/demo.asm");
     Path saved = scratch.resolve("gui saved.asm");
-    SwingUtilities.invokeAndWait(() -> choose("Открыть", demo).stop());
-    String demoInput = normalized(Files.readString(demo));
+    Path custom = scratch.resolve("gui input.asm");
+    Files.writeString(custom, "NOP\n");
+    SwingUtilities.invokeAndWait(() -> choose("Открыть файл…", custom).stop());
+    var picker =
+        controls.stream()
+            .filter(c -> c instanceof JComboBox<?>)
+            .map(c -> (JComboBox<?>) c)
+            .findFirst()
+            .orElseThrow();
+    var samples =
+        List.of(
+            demo,
+            Path.of("examples/audit/01-keywords.asm"),
+            Path.of("examples/audit/06-conditions.asm"),
+            Path.of("examples/audit/02-forward.asm"),
+            Path.of("examples/audit/03-nested.asm"));
+    var sampleInputs = new ArrayList<String>();
+    for (Path sample : samples) sampleInputs.add(normalized(Files.readString(sample)));
     SwingUtilities.invokeAndWait(
         () -> {
-          require(normalized(area(true).getText()).equals(demoInput), "GUI open");
+          require(normalized(area(true).getText()).equals("NOP"), "GUI open");
+          require(picker.getItemCount() == sampleInputs.size() + 1, "example count");
+          for (int i = 0; i < sampleInputs.size(); i++) {
+            picker.setSelectedIndex(i + 1);
+            require(normalized(area(true).getText()).equals(sampleInputs.get(i)), "example " + i);
+            require(area(false).getText().isEmpty(), "example resets the result");
+          }
+          picker.setSelectedIndex(1);
           press("Раскрыть макросы");
           require(
               !button("Раскрыть макросы").isEnabled(), "processing should run in the background");
+          require(!picker.isEnabled(), "examples disabled during processing");
         });
     awaitEditor();
+    SwingUtilities.invokeAndWait(
+        () -> require(picker.isEnabled(), "examples enabled after processing"));
     javax.swing.Timer[] saveTimer = new javax.swing.Timer[1];
     SwingUtilities.invokeAndWait(() -> saveTimer[0] = choose("Сохранить результат", saved));
     try {
@@ -224,6 +250,13 @@ class CompareModes {
       SwingUtilities.invokeAndWait(() -> saveTimer[0].stop());
     }
     Files.delete(saved);
+    Files.delete(custom);
+    SwingUtilities.invokeAndWait(
+        () -> {
+          require(!area(false).getText().isEmpty(), "demo result before reload");
+          picker.setSelectedIndex(1);
+          require(area(false).getText().isEmpty(), "reselecting the demo clears the result");
+        });
     System.out.println("OK CLI keys and F1 help");
     try (var files = Files.list(Path.of("examples/audit"))) {
       for (Path file : files.filter(p -> p.toString().endsWith(".asm")).sorted().toList()) {

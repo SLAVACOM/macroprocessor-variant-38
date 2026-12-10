@@ -11,6 +11,9 @@ private class Session : ProcessingSession {
     /** Таблица определений, индексированная нормализованным именем. */
     private val macros = mutableMapOf<String, Definition>()
 
+    /** Имена из заголовков MACRO для диагностики. Регистрация по-прежнему выполняется по ходу прохода. */
+    private var declaredMacros = emptySet<String>()
+
     /** Исполнитель директив и генератор результата текущего запуска. */
     private val expansion = Expansion()
 
@@ -41,6 +44,13 @@ private class Session : ProcessingSession {
         sequence {
             val lines = readLines(source)
             expansion.reserveSourceLabels(lines)
+            declaredMacros =
+                lines
+                    .asSequence()
+                    .filter { it.isDefinition }
+                    .map { it.op }
+                    .filter { identifier.matches(it) && it !in directives && it !in instructions }
+                    .toSet()
             val pending = mutableListOf<Line>()
             var i = 0
             while (i < lines.size) {
@@ -83,7 +93,7 @@ private class Session : ProcessingSession {
             val line = lines[i]
             if (line.code == "MEND") {
                 if (name in macros) header.fail("Повторное определение")
-                macros[name] = Definition(params, body)
+                macros[name] = Definition(params, body, declaredMacros)
                 return i + 1
             }
             if (line.isDefinition) {

@@ -7,6 +7,7 @@ import java.util.concurrent.ExecutionException
 import javax.swing.AbstractAction
 import javax.swing.BorderFactory
 import javax.swing.JButton
+import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JFileChooser
 import javax.swing.JFrame
@@ -93,8 +94,23 @@ fun window(processor: Processor) {
     val status = JLabel("Готов к обработке")
     val tools = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT))
 
-    /** Кнопки, блокируемые на время фоновой обработки. */
-    val editingButtons = mutableListOf<JButton>()
+    val examples =
+        mapOf(
+            "Основной пример" to "/demo.asm",
+            "Именованные аргументы" to "/examples/01-keywords.asm",
+            "Вложенные условия IF" to "/examples/06-conditions.asm",
+            "Вызов до определения" to "/examples/02-forward.asm",
+            "Вложенные определения" to "/examples/03-nested.asm",
+        )
+    val examplePicker = JComboBox((listOf("Выберите пример…") + examples.keys).toTypedArray())
+    val exampleBar =
+        JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT)).apply {
+            add(JLabel("Готовые примеры").apply { labelFor = examplePicker })
+            add(examplePicker)
+        }
+
+    /** Элементы управления, блокируемые на время фоновой обработки. */
+    val editingControls = mutableListOf<JComponent>(examplePicker)
 
     /**
      * Добавляет кнопку на панель и в список блокируемых элементов.
@@ -115,7 +131,7 @@ fun window(processor: Processor) {
             }
         }
         tools.add(this)
-        editingButtons.add(this)
+        editingControls.add(this)
     }
     val chooser = JFileChooser()
 
@@ -151,7 +167,7 @@ fun window(processor: Processor) {
         work: () -> T,
         finish: (T) -> Unit,
     ) {
-        editingButtons.forEach { it.isEnabled = false }
+        editingControls.forEach { it.isEnabled = false }
         source.isEditable = false
         object : SwingWorker<T, Void>() {
             /** Выполняет переданное вычисление в рабочем потоке SwingWorker. */
@@ -167,7 +183,7 @@ fun window(processor: Processor) {
                     status.text = e.message
                 } finally {
                     source.isEditable = true
-                    editingButtons.forEach { it.isEnabled = true }
+                    editingControls.forEach { it.isEnabled = true }
                 }
             }
         }.execute()
@@ -259,7 +275,22 @@ fun window(processor: Processor) {
             override fun changedUpdate(e: javax.swing.event.DocumentEvent) = reset()
         },
     )
-    button("Открыть") { if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) source.text = chooser.selectedFile.readText() }
+    examplePicker.addActionListener {
+        val title = examplePicker.selectedItem as? String ?: return@addActionListener
+        val path = examples[title] ?: return@addActionListener
+        try {
+            val resource = checkNotNull(Processor::class.java.getResource(path)) { "Не удалось открыть пример «$title»" }
+            source.text = resource.readText()
+            status.text = "Загружен пример «$title»"
+        } catch (e: Exception) {
+            status.text = e.message ?: "Не удалось открыть пример «$title»"
+        } finally {
+            examplePicker.selectedIndex = 0
+        }
+    }
+    button("Открыть файл…") {
+        if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) source.text = chooser.selectedFile.readText()
+    }
     button("Следующий шаг") { advance(true) }
     button("До конца прохода") { advance(false, true) }
     button("Раскрыть макросы") { advance(false) }
@@ -311,7 +342,12 @@ fun window(processor: Processor) {
             add(tables)
             add(panel("Результат раскрытия", JScrollPane(result)))
         }
-    frame.add(tools, BorderLayout.NORTH)
+    val toolbar =
+        JPanel(BorderLayout()).apply {
+            add(exampleBar, BorderLayout.NORTH)
+            add(tools, BorderLayout.CENTER)
+        }
+    frame.add(toolbar, BorderLayout.NORTH)
     frame.add(columns)
     frame.add(status, BorderLayout.SOUTH)
     frame.preferredSize = Dimension(1080, 620)
