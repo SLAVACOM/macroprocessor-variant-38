@@ -132,6 +132,8 @@ class CompareModes {
 
   static void checkCliKeys() throws Exception {
     for (String key : List.of("-help", "/help", "/?", "help", "--help", "//help", "-/help")) {
+      // On Windows java.exe expands an unquoted /? against single-letter entries on the drive.
+      String argument = key.equals("/?") && java.io.File.separatorChar == '\\' ? "\"/?\"" : key;
       var process =
           new ProcessBuilder(
                   Path.of(System.getProperty("java.home"), "bin", "java").toString(),
@@ -140,7 +142,7 @@ class CompareModes {
                   "-cp",
                   System.getProperty("java.class.path"),
                   "MainKt",
-                  key)
+                  argument)
               .redirectErrorStream(true)
               .start();
       require(process.waitFor(10, TimeUnit.SECONDS), "CLI help timeout");

@@ -36,6 +36,8 @@ jobs:
       - name: Check the packaged executable
         shell: pwsh
         run: |
+          $helpText = & './build/windows/Macro38/Macro38-CLI.exe' '/?'
+          if ($LASTEXITCODE -ne 0 -or $helpText -notmatch '-input_file') { throw 'Packaged help failed' }
           $actual = Join-Path $env:RUNNER_TEMP 'result.asm'
           & './build/windows/Macro38/Macro38-CLI.exe' -input_file src/main/resources/demo.asm -output_file $actual
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

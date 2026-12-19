@@ -68,7 +68,10 @@ private fun parseLine(
     while (i < raw.length) {
         val ch = raw[i++]
         when {
-            ch == ';' -> break
+            ch == ';' -> {
+                break
+            }
+
             ch == '\'' || ch == '"' -> {
                 val end = raw.indexOf(ch, i)
                 if (end < 0) error("Строка ${index + 1}: Незакрытый строковый литерал ($raw)")
@@ -82,7 +85,9 @@ private fun parseLine(
                 fieldStart = code.length
             }
 
-            else -> code.append(ch.uppercaseChar())
+            else -> {
+                code.append(ch.uppercaseChar())
+            }
         }
     }
     if (fieldStart < code.length) words.add(code.substring(fieldStart))
