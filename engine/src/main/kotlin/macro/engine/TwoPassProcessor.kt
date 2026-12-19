@@ -11,9 +11,6 @@ private class Session : ProcessingSession {
     /** Таблица определений, индексированная нормализованным именем. */
     private val macros = mutableMapOf<String, Definition>()
 
-    /** Имена из заголовков MACRO для диагностики. Регистрация по-прежнему выполняется по ходу прохода. */
-    private var declaredMacros = emptySet<String>()
-
     /** Исполнитель директив и генератор результата текущего запуска. */
     private val expansion = Expansion()
 
@@ -42,26 +39,20 @@ private class Session : ProcessingSession {
      */
     override fun steps(source: String): Sequence<ProcessingEvent> =
         sequence {
-            val lines = readLines(source)
-            expansion.reserveSourceLabels(lines)
-            declaredMacros =
-                lines
-                    .asSequence()
-                    .filter { it.isDefinition }
-                    .map { it.op }
-                    .filter { identifier.matches(it) && it !in directives && it !in instructions }
-                    .toSet()
+            val lines = readLines(source).iterator()
             val pending = mutableListOf<Line>()
-            var i = 0
-            while (i < lines.size) {
-                val line = lines[i]
+            var ended = false
+            for (line in lines) {
+                if (ended) line.fail("Команды и определения после END не поддерживаются")
                 if (line.isDefinition) {
-                    i = define(lines, i)
+                    define(line, lines)
                     yield(DefinitionRegistered(line.number))
                 } else {
+                    checkStatement(line)
+                    line.label?.let(expansion::reserveSourceLabel)
+                    ended = line.mnemonic == "END"
                     pending.add(line)
                     yield(LineProcessed(line.number))
-                    i++
                 }
             }
             yield(PassCompleted(1))
@@ -69,38 +60,29 @@ private class Session : ProcessingSession {
             for (line in pending) yieldAll(expansion.process(line, macros[line.op]))
         }
 
-    /**
-     * Регистрирует определение, начинающееся на позиции [start].
-     *
-     * @param lines нормализованные строки программы.
-     * @param start индекс строки заголовка в [lines].
-     * @return индекс первой строки после соответствующего MEND.
-     * @throws IllegalStateException если заголовок или тело содержат ошибку.
-     */
+    /** Читает тело из общего итератора до соответствующего MEND включительно. */
     private fun define(
-        lines: List<Line>,
-        start: Int,
-    ): Int {
-        val header = lines[start]
+        header: Line,
+        lines: Iterator<Line>,
+    ) {
         val name = header.op
-        if (!identifier.matches(name) || name in macros || name in directives || name in instructions) {
-            header.fail("Недопустимое или повторное имя макроса")
+        if (name in directives || name in instructions) {
+            header.fail("Зарезервированное имя $name для макроса не поддерживается")
         }
+        if (!identifier.matches(name) || name in macros) header.fail("Недопустимое или повторное имя макроса")
         val params = bindings(header, header.words.drop(2))
         val body = mutableListOf<Line>()
-        var i = start + 1
-        while (i < lines.size) {
-            val line = lines[i]
+        for (line in lines) {
             if (line.code == "MEND") {
-                if (name in macros) header.fail("Повторное определение")
-                macros[name] = Definition(params, body, declaredMacros)
-                return i + 1
+                if (name in macros) header.fail("Повторное определение макроса $name не поддерживается")
+                macros[name] = Definition(params, body)
+                return
             }
             if (line.isDefinition) {
-                i = define(lines, i)
+                define(line, lines)
             } else {
+                checkStatement(line, inMacro = true)
                 body.add(line)
-                i++
             }
         }
         header.fail("Отсутствует MEND")

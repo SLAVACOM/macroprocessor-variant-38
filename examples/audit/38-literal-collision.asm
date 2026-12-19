@@ -1,0 +1,7 @@
+M MACRO
+JMP L
+L: BYTE 'L_M_0'
+MEND
+M
+L_M_0: NOP
+JMP L_M_0

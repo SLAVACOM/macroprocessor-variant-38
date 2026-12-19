@@ -1,0 +1,3 @@
+L_M_0: BYTE 'L;abc', "L $K;MiX"
+BYTE 'A''b;C', 1
+JMP L_M_0

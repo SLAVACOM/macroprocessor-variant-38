@@ -1,0 +1,49 @@
+name: Verify Macro38
+
+on:
+  push:
+    branches: ['fix/macro-pass-and-diagnostics']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and package the application
+        shell: pwsh
+        run: |
+          .\gradlew.bat --no-daemon clean build installDist packageWindows --continue
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check the engine, CLI, GUI and bundled examples
+        if: always() && hashFiles('build/install/macro-38/lib/*.jar') != ''
+        shell: pwsh
+        run: |
+          $inputs = @(Get-ChildItem -LiteralPath 'examples/audit' -Filter '*.asm')
+          if ($inputs.Count -lt 39) { throw 'Incomplete audit suite' }
+          $classpath = (Get-ChildItem build/install/macro-38/lib/*.jar).FullName -join ';'
+          java '-Dfile.encoding=UTF-8' -cp $classpath checks/CompareModes.java 38
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check the packaged executable
+        shell: pwsh
+        run: |
+          $actual = Join-Path $env:RUNNER_TEMP 'result.asm'
+          & './build/windows/Macro38/Macro38-CLI.exe' -input_file src/main/resources/demo.asm -output_file $actual
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = (Get-Content 'examples/result.asm' -Raw) -replace '\r\n', "`n"
+          $result = (Get-Content $actual -Raw) -replace '\r\n', "`n"
+          if ($expected -cne $result) { throw 'Packaged output differs from examples/result.asm' }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Macro38-windows-x64
+          path: build/windows/
+          if-no-files-found: error

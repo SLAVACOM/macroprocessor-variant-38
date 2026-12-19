@@ -8,13 +8,9 @@ internal class LabelAllocator {
     /** Порядковый номер следующего раскрытия, начиная с нуля. */
     private var nextExpansion = 0
 
-    /**
-     * Добавляет явные исходные метки в общий резерв имён.
-     *
-     * @param lines нормализованные строки исходника.
-     */
-    fun reserveSourceLabels(lines: List<Line>) {
-        lines.mapNotNullTo(reservedLabels) { it.label }
+    /** Резервирует явную метку при чтении её строки на первом проходе. */
+    fun reserveSourceLabel(name: String) {
+        reservedLabels.add(name)
     }
 
     /**

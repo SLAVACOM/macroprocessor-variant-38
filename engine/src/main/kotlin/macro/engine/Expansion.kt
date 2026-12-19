@@ -1,13 +1,13 @@
 package macro.engine
 
 /** Распознаёт ссылку на параметр или глобальную переменную после знака доллара. */
-private val reference = Regex("""\x24([A-Za-z_]\w*)""")
+private val reference = Regex("""$LITERAL|\x24([A-Za-z_]\w*)""")
 
 /** Выделяет два операнда и оператор отношения. */
 private val condition = Regex("""(\S+?)\s*(<=|>=|==|!=|<>|=|<|>)\s*(\S+)""")
 
 /** Находит имена, которые можно заменить в операндах выходной команды. */
-private val operandSymbol = Regex("""\b[A-Z_]\w*\b""")
+private val operandSymbol = Regex("""$LITERAL|\b[A-Z_]\w*\b""")
 
 /** Выполняет директивы и накапливает результат и значения переменных одного сеанса. */
 internal class Expansion {
@@ -23,12 +23,8 @@ internal class Expansion {
     /** Суммарное число выполненных шагов внутри раскрываемых макросов. */
     private var expandedSteps = 0
 
-    /**
-     * Резервирует явные исходные метки до первого раскрытия.
-     *
-     * @param lines строки всего исходника.
-     */
-    fun reserveSourceLabels(lines: List<Line>) = labelAllocator.reserveSourceLabels(lines)
+    /** Учитывает явную метку в момент чтения её строки. */
+    fun reserveSourceLabel(name: String) = labelAllocator.reserveSourceLabel(name)
 
     /** Возвращает накопленный вывод со строками, разделёнными LF. */
     fun result(): String = output.joinToString("\n")
@@ -50,7 +46,6 @@ internal class Expansion {
     ): Sequence<ProcessingEvent> =
         sequence {
             if (macro == null) {
-                checkForbiddenDirective(line)
                 if (line.op in setOf("VAR", "SET", "INC", "DEC")) {
                     change(line, emptyMap())
                 } else {
@@ -112,7 +107,7 @@ internal class Expansion {
         line: Line,
     ): String =
         reference.replace(text) { match ->
-            val key = match.groupValues[1]
+            val key = match.groups[1]?.value ?: return@replace match.value
             params[key] ?: variables[key]?.toString() ?: line.fail("Неизвестное имя $key")
         }
 
@@ -130,7 +125,7 @@ internal class Expansion {
         params: Map<String, String>,
         line: Line,
     ): Int {
-        val resolved = value(token, params, line)
+        val resolved = params[token] ?: value(token, params, line)
         return variables[resolved] ?: resolved.toIntOrNull() ?: line.fail("Ожидается целое число")
     }
 
@@ -200,9 +195,8 @@ internal class Expansion {
         val command = line.command
         val words = line.commandWords
         if (words.first() !in instructions && words.getOrNull(1) != "START") {
-            line.fail("Неизвестная команда или недопустимый макровызов")
+            line.fail("Команда ${line.mnemonic} не поддерживается или макрос не определён")
         }
-        /** Возвращает накопленный вывод со строками, разделёнными LF. */
         val result = value(command, params, line)
         val startAt =
             when {

@@ -1,0 +1,9 @@
+M MACRO N=2
+IF N>1
+ADD $N 1
+ELSE
+SUB $N 1
+ENDIF
+MEND
+M
+M N=0

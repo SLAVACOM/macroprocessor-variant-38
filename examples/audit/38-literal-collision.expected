@@ -1,0 +1,4 @@
+JMP L_M_0_1
+L_M_0_1: BYTE 'L_M_0'
+L_M_0: NOP
+JMP L_M_0
