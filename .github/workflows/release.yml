@@ -1,16 +1,17 @@
 name: Build and release desktop packages
 
 on:
-  workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - 'release/v1.0.6'
 
 permissions:
   contents: read
 
 env:
   APP_NAME: Macro38
+  RELEASE_TAG: v1.0.6
+  RELEASE_SHA: '7324fd2b8544d62aa88a199d2ecb9f1af7681749'
 
 jobs:
   package:
@@ -34,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -85,7 +87,6 @@ jobs:
   release:
     name: Publish GitHub release
     needs: package
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -100,9 +101,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$APP_NAME $GITHUB_REF_NAME" \
-            --notes "Windows x64 and macOS (Apple Silicon and Intel). Java 17 is included. Extract the entire ZIP archive before running the application." \
+          set -euo pipefail
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          test "$main_sha" = "$RELEASE_SHA"
+          for target in windows-x64 macos-arm64 macos-x64; do
+            unzip -tq "packages/$APP_NAME-$target.zip"
+          done
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          Первый проход собирает определения и метки, второй раскрывает вызовы. Поддерживаются вложенные определения и вызов до объявления.
+
+          Исправлены условия с ключевыми параметрами и обработка строк в кавычках. При неподдерживаемой конструкции или команде после `END` программа указывает причину и номер строки.
+
+          **Выбор архива**
+
+          - Windows 64-разрядная — `Macro38-windows-x64.zip`
+          - macOS, процессор Apple Silicon — `Macro38-macos-arm64.zip`
+          - macOS, процессор Intel — `Macro38-macos-x64.zip`
+
+          Java 17 входит в комплект. Распакуйте архив целиком, затем откройте `Macro38.exe` в папке `Macro38` или `Macro38.app` на Mac.
+          NOTES
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" \
+            --title "$APP_NAME $RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes.md" \
             "packages/$APP_NAME-windows-x64.zip" \
             "packages/$APP_NAME-macos-arm64.zip" \
             "packages/$APP_NAME-macos-x64.zip"
