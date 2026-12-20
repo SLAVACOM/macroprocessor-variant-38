@@ -1,0 +1,6 @@
+M MACRO
+JMP L
+L: NOP
+MEND
+M
+M

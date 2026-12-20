@@ -42,15 +42,15 @@ private class Session : ProcessingSession {
      */
     override fun steps(source: String): Sequence<ProcessingEvent> =
         sequence {
-            val lines = readLines(source)
-            expansion.reserveSourceLabels(lines)
-            declaredMacros =
-                lines
-                    .asSequence()
-                    .filter { it.isDefinition }
-                    .map { it.op }
-                    .filter { identifier.matches(it) && it !in directives && it !in instructions }
-                    .toSet()
+            val names = mutableSetOf<String>()
+            val lines =
+                readLines(source) { line ->
+                    expansion.reserveSourceLabels(line)
+                    if (line.isDefinition && identifier.matches(line.op) && line.op !in directives && line.op !in instructions) {
+                        names.add(line.op)
+                    }
+                }
+            declaredMacros = names
             val pending = mutableListOf<Line>()
             var i = 0
             while (i < lines.size) {

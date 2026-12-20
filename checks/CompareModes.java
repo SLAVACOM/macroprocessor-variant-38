@@ -205,6 +205,48 @@ class CompareModes {
     Path custom = scratch.resolve("gui input.asm");
     Files.writeString(custom, "NOP\n");
     SwingUtilities.invokeAndWait(() -> choose("Открыть файл…", custom).stop());
+    // Исходный файл должен сохраниться даже при ошибочном выборе пути в диалоге.
+    var original = Files.readString(custom);
+    var samePath =
+        new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Dfile.encoding=UTF-8",
+                "-Dstderr.encoding=UTF-8",
+                "-cp",
+                System.getProperty("java.class.path"),
+                "MainKt",
+                "-input_file",
+                custom.toString(),
+                "-output_file",
+                custom.toString())
+            .redirectErrorStream(true)
+            .start();
+    require(
+        samePath.waitFor(10, TimeUnit.SECONDS)
+            && samePath.exitValue() == 1
+            && new String(
+                    samePath.getInputStream().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8)
+                .contains("другой файл")
+            && Files.readString(custom).equals(original),
+        "same CLI path");
+    javax.swing.Timer[] protect = new javax.swing.Timer[1];
+    SwingUtilities.invokeAndWait(() -> protect[0] = choose("Сохранить результат", custom));
+    awaitEditor();
+    SwingUtilities.invokeAndWait(
+        () -> {
+          protect[0].stop();
+          require(
+              controls.stream()
+                  .anyMatch(
+                      c ->
+                          c instanceof JLabel l
+                              && l.getText() != null
+                              && l.getText().contains("другой файл")),
+              "same GUI path");
+        });
+    require(Files.readString(custom).equals(original), "input preserved");
+    System.out.println("OK same path CLI and GUI");
     var picker =
         controls.stream()
             .filter(c -> c instanceof JComboBox<?>)

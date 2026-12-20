@@ -3,6 +3,7 @@ import macro.engine.ProcessingEvent
 import macro.engine.Processor
 import java.awt.BorderLayout
 import java.awt.Dimension
+import java.io.File
 import java.util.concurrent.ExecutionException
 import javax.swing.AbstractAction
 import javax.swing.BorderFactory
@@ -134,6 +135,7 @@ fun window(processor: Processor) {
         editingControls.add(this)
     }
     val chooser = JFileChooser()
+    var openedFile: File? = null
 
     /** Сеанс, связанный с текущим текстом исходника. */
     var session = processor.newSession()
@@ -281,6 +283,7 @@ fun window(processor: Processor) {
         try {
             val resource = checkNotNull(Processor::class.java.getResource(path)) { "Не удалось открыть пример «$title»" }
             source.text = resource.readText()
+            openedFile = null
             status.text = "Загружен пример «$title»"
         } catch (e: Exception) {
             status.text = e.message ?: "Не удалось открыть пример «$title»"
@@ -289,7 +292,10 @@ fun window(processor: Processor) {
         }
     }
     button("Открыть файл…") {
-        if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) source.text = chooser.selectedFile.readText()
+        if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
+            source.text = chooser.selectedFile.readText().removePrefix("\uFEFF")
+            openedFile = chooser.selectedFile
+        }
     }
     button("Следующий шаг") { advance(true) }
     button("До конца прохода") { advance(false, true) }
@@ -299,7 +305,19 @@ fun window(processor: Processor) {
         val input = source.text
         inBackground({ processor.process(input) }) { expanded ->
             if (chooser.showSaveDialog(frame) == JFileChooser.APPROVE_OPTION) {
-                chooser.selectedFile.writeText(expanded + "\n")
+                val file = chooser.selectedFile
+                checkDestination(openedFile, file)
+                if (!file.exists() ||
+                    JOptionPane.showConfirmDialog(
+                        frame,
+                        "Заменить содержимое файла " + file.name + "?",
+                        "Сохранение результата",
+                        JOptionPane.YES_NO_OPTION,
+                    ) == JOptionPane.YES_OPTION
+                ) {
+                    file.writeText(expanded + "\n")
+                    status.text = "Результат сохранён"
+                }
             }
         }
     }

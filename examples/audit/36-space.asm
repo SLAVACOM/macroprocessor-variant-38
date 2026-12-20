@@ -1,0 +1,8 @@
+
+; test
+M MACRO K=2
+IF $K > 1
+ADD $K 1
+ENDIF
+MEND
+M

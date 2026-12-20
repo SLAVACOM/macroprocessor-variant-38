@@ -55,18 +55,41 @@ internal class Line(
     fun fail(message: String): Nothing = error("Строка $number: $message ($code)")
 }
 
-/**
- * Убирает комментарии и пустые строки, нормализует регистр.
- *
- * @param source полный исходный текст.
- * @return непустые строки с сохранённой исходной нумерацией.
- */
-internal fun readLines(source: String): List<Line> =
+/** В кавычках сохраняются регистр, пробелы, апострофы и точка с запятой. */
+private fun normalize(
+    raw: String,
+    number: Int,
+): String {
+    val code = StringBuilder()
+    var quoted = false
+    for (ch in raw) {
+        if (ch == ';' && !quoted) break
+        if (ch == '\'') quoted = !quoted
+        code.append(if (quoted) ch else ch.uppercaseChar())
+    }
+    if (quoted) error("Строка $number: Не закрыта кавычка")
+    return code.toString().trim()
+}
+
+private val literal = Regex("""(?:C'(?:[^']|'')*'|X'[a-fA-F0-9]+')""")
+
+/** Лексический разбор с сохранением номеров строк и регистра литералов BYTE. */
+internal fun readLines(
+    source: String,
+    register: (Line) -> Unit,
+): List<Line> =
     source
+        .removePrefix("\uFEFF")
         .lineSequence()
         .mapIndexedNotNull { index, raw ->
-            val code = raw.substringBefore(';').trim().uppercase()
-            if (code.isEmpty()) null else Line(index + 1, code)
+            val code = normalize(raw, index + 1)
+            if (code.isEmpty()) return@mapIndexedNotNull null
+            val line = Line(index + 1, code)
+            if ('\'' in code && (line.mnemonic != "BYTE" || !literal.matches(line.command.drop(4).trim()))) {
+                line.fail("Ожидается литерал BYTE C'текст' или BYTE X'01'")
+            }
+            register(line)
+            line
         }.toList()
 
 /**
@@ -84,7 +107,7 @@ internal fun bindings(
     val result = mutableMapOf<String, String>()
     for (word in words) {
         val parts = word.split('=', limit = 2)
-        if (parts.size != 2 || !identifier.matches(parts[0]) || parts[1].isEmpty()) {
+        if (parts.size != 2 || !identifier.matches(parts[0]) || parts[1].isEmpty() || '=' in parts[1]) {
             line.fail("Ожидается ИМЯ=значение")
         }
         if (result.put(parts[0], parts[1]) != null) line.fail("Повтор ключа")

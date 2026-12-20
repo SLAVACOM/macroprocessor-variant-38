@@ -1,0 +1,230 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Испытания макропроцессора. Вариант 38</title>
+<style>body{margin:34px auto;padding:0 20px;max-width:860px;color:#1b3249;font:16px/1.53 "Segoe UI",sans-serif}h1{font-size:30px;line-height:1.13}b{color:#065f59}pre{padding:10px;background:#f1f5f8;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 Consolas,monospace}details{border-bottom:1px solid #dfe4eb}summary{cursor:pointer;padding:9px 0}summary:hover{background:#f6fafb}summary span{float:right;color:#066254;font-size:14px}small{color:#486176}a{color:#0a628a}@media(max-width:600px){summary span{float:none;display:block}}</style><body><small>Домашняя работа · Системное программирование</small><h1>Испытания макропроцессора. Вариант 38</h1><p><b>45 из 45 · Ядро, консоль и графический режим</b></p><p>Корректных входов — 19. Ожидаемых отказов — 26. Каждый сценарий учтён один раз.</p><p>Эталоны приведены в examples/audit. Для допустимых входов проверены команды результата. Для ошибок проверены номер строки и начало сообщения. В консоли отклонённый вход оставляет прежний выходной файл без изменений. Отдельно проверены справка F1, пять встроенных примеров, открытие, сохранение, сброс и запрет записи поверх исходника в CLI и Swing.</p><p><a href="Отчёт-38.pdf">Отчёт</a> · <a href="Методичка-38.pdf">Методичка</a></p><details><summary>Как повторить проверку</summary><pre>В PowerShell из папки проекта с установленным JDK 17 выполните команды
+
+$cp = (Get-ChildItem build/install/macro-38/lib/*.jar).FullName -join &quot;;&quot;
+java &quot;-Dfile.encoding=UTF-8&quot; -cp $cp checks/CompareModes.java 38</pre></details><details><summary><span>Результат совпал</span>01-keywords.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>m macro a=1 b=2
+l: ADD $a $b
+JMP l
+mend
+m b=8 a=3 ; обратный порядок
+m
+</pre><p>Полученный текст</p><pre>L_M_0: ADD 3 8
+JMP L_M_0
+L_M_1: ADD 1 2
+JMP L_M_1</pre></details><details><summary><span>Результат совпал</span>02-forward.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M
+M MACRO
+NOP
+MEND
+</pre><p>Полученный текст</p><pre>NOP</pre></details><details><summary><span>Результат совпал</span>03-nested.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>P MACRO
+C MACRO
+NOP
+MEND
+MEND
+C
+</pre><p>Полученный текст</p><pre>NOP</pre></details><details><summary><span>Ожидаемый отказ</span>04-nested-call.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>A MACRO
+NOP
+MEND
+B MACRO
+IF 0=1
+A
+ENDIF
+MEND
+B
+</pre><p>Начало диагностики</p><pre>Строка 6: Вызов макроса A внутри тела запрещён</pre></details><details><summary><span>Ожидаемый отказ</span>05-loop.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO N=0
+VAR I 0
+WHILE $I&lt;$N
+ADD $I 1
+INC I
+ENDW
+MEND
+M
+M N=2
+</pre><p>Начало диагностики</p><pre>Строка 3: WHILE запрещён</pre></details><details><summary><span>Результат совпал</span>06-conditions.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M MACRO X=0
+IF $X&gt;=0
+IF $X==0
+NOP
+ELSE
+ADD $X 1
+ENDIF
+ELSE
+SUB 0 $X
+ENDIF
+MEND
+M
+M X=-1
+M X=7
+</pre><p>Полученный текст</p><pre>NOP
+SUB 0 -1
+ADD 7 1</pre></details><details><summary><span>Ожидаемый отказ</span>07-position.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO X=1
+NOP
+MEND
+M 1
+</pre><p>Начало диагностики</p><pre>Строка 4: Ожидается</pre></details><details><summary><span>Ожидаемый отказ</span>08-repeated-key.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO X=1
+NOP
+MEND
+M X=1 X=2
+</pre><p>Начало диагностики</p><pre>Строка 4: Повтор ключа</pre></details><details><summary><span>Ожидаемый отказ</span>09-unknown-key.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO X=1
+NOP
+MEND
+M Y=1
+</pre><p>Начало диагностики</p><pre>Строка 4: Неизвестный параметр</pre></details><details><summary><span>Ожидаемый отказ</span>10-unclosed.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+IF 1=1
+NOP
+MEND
+</pre><p>Начало диагностики</p><pre>Строка 2: Незакрытый блок</pre></details><details><summary><span>Ожидаемый отказ</span>11-unclosed-macro.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+NOP
+</pre><p>Начало диагностики</p><pre>Строка 1: Отсутствует MEND</pre></details><details><summary><span>Ожидаемый отказ</span>12-repeat-label.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+L: NOP
+L: NOP
+MEND
+M
+</pre><p>Начало диагностики</p><pre>Строка 3: Повтор метки</pre></details><details><summary><span>Ожидаемый отказ</span>13-start-negative.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>P START -1
+END
+</pre><p>Начало диагностики</p><pre>Строка 1: Неверный операнд START</pre></details><details><summary><span>Результат совпал</span>14-collision.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M MACRO
+ADD: ADD 1 2
+JMP ADD
+MEND
+M
+</pre><p>Полученный текст</p><pre>ADD_M_0: ADD 1 2
+JMP ADD_M_0</pre></details><details><summary><span>Результат совпал</span>15-empty.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>; только комментарий
+</pre><p>Полученный текст</p><pre>Пустой результат</pre></details><details><summary><span>Ожидаемый отказ</span>16-limit.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+WHILE 1=1
+ENDW
+MEND
+M
+</pre><p>Начало диагностики</p><pre>Строка 2: WHILE запрещён</pre></details><details><summary><span>Ожидаемый отказ</span>17-unknown-value.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+ADD $X 1
+MEND
+M
+</pre><p>Начало диагностики</p><pre>Строка 2: Неизвестное имя</pre></details><details><summary><span>Ожидаемый отказ</span>18-forbidden-jump.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+AGO %DONE
+MEND
+</pre><p>Начало диагностики</p><pre>Строка 2: Директива AGO запрещена</pre></details><details><summary><span>Ожидаемый отказ</span>19-double-else.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+IF 1=1
+ELSE
+ELSE
+ENDIF
+MEND
+</pre><p>Начало диагностики</p><pre>Строка 4: Нарушена вложенность</pre></details><details><summary><span>Результат совпал</span>20-legacy-common.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>PROG1 START 100
+M MACRO
+LOCAL1: ADD 1 2
+JMP LOCAL1
+MEND
+M
+M
+END
+</pre><p>Полученный текст</p><pre>PROG1 START 100
+LOCAL1_M_0: ADD 1 2
+JMP LOCAL1_M_0
+LOCAL1_M_1: ADD 1 2
+JMP LOCAL1_M_1
+END</pre></details><details><summary><span>Результат совпал</span>21-generated-label-collision.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M MACRO
+L: NOP
+JMP L
+MEND
+M
+L_M_0: NOP
+L_M_0_1: NOP
+</pre><p>Полученный текст</p><pre>L_M_0_2: NOP
+JMP L_M_0_2
+L_M_0: NOP
+L_M_0_1: NOP</pre></details><details><summary><span>Ожидаемый отказ</span>22-forward-call-in-body.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>B MACRO
+A
+MEND
+A MACRO
+NOP
+MEND
+</pre><p>Начало диагностики</p><pre>Строка 2: Вызов макроса A внутри тела запрещён</pre></details><details><summary><span>Ожидаемый отказ</span>23-forbidden-directive-top-level.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>AIF 1=1 L
+L: NOP
+</pre><p>Начало диагностики</p><pre>Строка 1: Директива AIF запрещена</pre></details><details><summary><span>Ожидаемый отказ</span>24-labeled-forbidden-loop.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+L: WHILE 1=1
+ENDW
+MEND
+</pre><p>Начало диагностики</p><pre>Строка 2: WHILE запрещён</pre></details><details><summary><span>Ожидаемый отказ</span>25-forbidden-loop-name.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>WHILE MACRO
+NOP
+MEND
+WHILE
+</pre><p>Начало диагностики</p><pre>Строка 1: Недопустимое или повторное имя макроса</pre></details><details><summary><span>Ожидаемый отказ</span>26-branch.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO K=0
+IF $K&gt;0
+L: NOP
+ENDIF
+JMP L
+MEND
+M</pre><p>Начало диагностики</p><pre>Строка 5: Не определена локальная метка L_M_0</pre></details><details><summary><span>Ожидаемый отказ</span>27-operand.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO K=0
+IF $K&gt;0
+NOP
+ELSE 3
+ADD 2 3
+ENDIF BAD
+MEND
+M</pre><p>Начало диагностики</p><pre>Строка 4: Лишний операнд директивы ELSE</pre></details><details><summary><span>Результат совпал</span>28-literal.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M MACRO
+L: NOP
+BYTE C&#x27;L&#x27;
+JMP L
+MEND
+M</pre><p>Полученный текст</p><pre>L_M_0: NOP
+BYTE C&#x27;L&#x27;
+JMP L_M_0</pre></details><details><summary><span>Результат совпал</span>29-bom.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>NOP
+</pre><p>Полученный текст</p><pre>NOP</pre></details><details><summary><span>Ожидаемый отказ</span>30-dup.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>L: NOP
+L: NOP
+JMP L</pre><p>Начало диагностики</p><pre>Строка 2: Повтор метки L</pre></details><details><summary><span>Ожидаемый отказ</span>31-int.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>VAR I 2147483647
+INC I
+ADD $I 1</pre><p>Начало диагностики</p><pre>Строка 2: Переполнение Int32 при INC</pre></details><details><summary><span>Ожидаемый отказ</span>32-badkey.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO X=1
+ADD $X 2
+MEND
+M X==2</pre><p>Начало диагностики</p><pre>Строка 4: Ожидается ИМЯ=значение</pre></details><details><summary><span>Результат совпал</span>33-lower.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>BYTE C&#x27;Hello; abc&#x27;
+END</pre><p>Полученный текст</p><pre>BYTE C&#x27;Hello; abc&#x27;
+END</pre></details><details><summary><span>Результат совпал</span>34-empty.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M MACRO
+NOP
+MEND
+M
+</pre><p>Полученный текст</p><pre>NOP</pre></details><details><summary><span>Результат совпал</span>35-forward.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M MACRO
+JMP L
+L: NOP
+MEND
+M
+M</pre><p>Полученный текст</p><pre>JMP L_M_0
+L_M_0: NOP
+JMP L_M_1
+L_M_1: NOP</pre></details><details><summary><span>Результат совпал</span>36-space.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>
+; test
+M MACRO K=2
+IF $K &gt; 1
+ADD $K 1
+ENDIF
+MEND
+M</pre><p>Полученный текст</p><pre>ADD 2 1</pre></details><details><summary><span>Ожидаемый отказ</span>37-min-int.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>VAR I -2147483648
+DEC I
+ADD $I 1</pre><p>Начало диагностики</p><pre>Строка 2: Переполнение Int32 при DEC</pre></details><details><summary><span>Ожидаемый отказ</span>38-endif-extra.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+IF 1=1
+NOP
+ENDIF 1
+MEND
+M</pre><p>Начало диагностики</p><pre>Строка 4: Лишний операнд директивы ENDIF</pre></details><details><summary><span>Ожидаемый отказ</span>39-unclosed-quote.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>BYTE C&#x27;Ab</pre><p>Начало диагностики</p><pre>Строка 1: Не закрыта кавычка</pre></details><details><summary><span>Результат совпал</span>40-literal-case.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M MACRO A=3
+L: BYTE C&#x27;It&#x27;&#x27;s $A; L&#x27; ; хвост
+JMP L
+MEND
+M</pre><p>Полученный текст</p><pre>L_M_0: BYTE C&#x27;It&#x27;&#x27;s $A; L&#x27;
+JMP L_M_0</pre></details><details><summary><span>Результат совпал</span>41-label-on.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M MACRO P=1
+IF $P&gt;0
+L: NOP
+ENDIF
+JMP L
+MEND
+M</pre><p>Полученный текст</p><pre>L_M_0: NOP
+JMP L_M_0</pre></details><details><summary><span>Результат совпал</span>42-external.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>M MACRO
+L: NOP
+MEND
+M
+JMP L_M_0</pre><p>Полученный текст</p><pre>L_M_0_1: NOP
+JMP L_M_0</pre></details><details><summary><span>Результат совпал</span>43-boundaries.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>VAR I 2147483646
+INC I
+VAR J -2147483647
+DEC J
+ADD $I $J</pre><p>Полученный текст</p><pre>ADD 2147483647 -2147483648</pre></details><details><summary><span>Ожидаемый отказ</span>44-reference.asm</summary><small>Код выхода 1</small><p>Исходный текст</p><pre>M MACRO
+IF 0=1
+L: NOP
+ENDIF
+WORD L
+MEND
+M</pre><p>Начало диагностики</p><pre>Строка 5: Не определена локальная метка L_M_0</pre></details><details><summary><span>Результат совпал</span>45-no-code.asm</summary><small>Код выхода 0</small><p>Исходный текст</p><pre>Пустой вход</pre><p>Полученный текст</p><pre>Пустой результат</pre></details></body></html>

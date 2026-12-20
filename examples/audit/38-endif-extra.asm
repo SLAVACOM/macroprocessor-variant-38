@@ -1,0 +1,6 @@
+M MACRO
+IF 1=1
+NOP
+ENDIF 1
+MEND
+M

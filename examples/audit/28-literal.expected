@@ -1,0 +1,3 @@
+L_M_0: NOP
+BYTE C'L'
+JMP L_M_0

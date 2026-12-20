@@ -89,6 +89,10 @@ private fun jumps(body: List<Line>): Map<Int, Int> {
     val links = mutableMapOf<Int, Int>()
     for ((i, line) in body.withIndex()) {
         checkForbiddenDirective(line)
+        if (line.mnemonic in bodyDirectives && line.label != null) line.fail("Метка перед директивой запрещена")
+        if (line.op in setOf("ELSE", "ENDIF", "ENDW") && line.code != line.op) {
+            line.fail("Лишний операнд директивы " + line.op)
+        }
         when (line.op) {
             "IF" -> {
                 stack.add(i)

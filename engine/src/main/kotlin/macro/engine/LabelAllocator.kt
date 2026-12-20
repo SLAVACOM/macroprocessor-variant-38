@@ -11,10 +11,13 @@ internal class LabelAllocator {
     /**
      * Добавляет явные исходные метки в общий резерв имён.
      *
-     * @param lines нормализованные строки исходника.
+     * @param line очередная строка исходника.
      */
-    fun reserveSourceLabels(lines: List<Line>) {
-        lines.mapNotNullTo(reservedLabels) { it.label }
+    fun reserveSourceLabels(line: Line) {
+        line.label?.let(reservedLabels::add)
+        if (line.mnemonic in setOf("JMP", "JZ", "JNZ", "CALL", "WORD")) {
+            line.commandWords.drop(1).filterTo(reservedLabels) { identifier.matches(it) }
+        }
     }
 
     /**

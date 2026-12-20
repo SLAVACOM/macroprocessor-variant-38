@@ -1,0 +1,6 @@
+M MACRO
+L: NOP
+BYTE C'L'
+JMP L
+MEND
+M
