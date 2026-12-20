@@ -1,0 +1,4 @@
+M MACRO X=1
+ADD $X 2
+MEND
+M X==2

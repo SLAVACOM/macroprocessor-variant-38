@@ -1,0 +1,3 @@
+L: NOP
+L: NOP
+JMP L

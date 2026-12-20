@@ -157,6 +157,82 @@ class CompareModes {
     }
   }
 
+  /** Итератор запрещает новое чтение до разрешения теста и после первого прохода. */
+  static final class Feed implements java.util.Iterator<String> {
+    final String[] rows;
+    int limit, read;
+
+    Feed(String... rows) {
+      this.rows = rows;
+    }
+
+    public boolean hasNext() {
+      require(read < limit, "requested a future line after " + read);
+      return read < rows.length;
+    }
+
+    public String next() {
+      require(read < limit && read < rows.length, "read ahead");
+      return rows[read++];
+    }
+  }
+
+  static void checkTwoPass(Processor engine) {
+    var feed =
+        new Feed(
+            "VAR I 1",
+            "C",
+            "P",
+            "P MACRO",
+            "C MACRO",
+            "L: ADD $I 2",
+            "JMP L",
+            "MEND",
+            "NOP",
+            "MEND",
+            "L_C_0: RET",
+            "END");
+    var session = engine.newSession();
+    var events = session.steps(feed).iterator();
+    for (int line = 1; line <= feed.rows.length; line++) {
+      feed.limit = line;
+      var event = events.next();
+      require(event.getSourceLine() == line && feed.read == line, "read ahead at " + line);
+      require(
+          session.getPass() == 1 && session.result().isEmpty() && session.globals().isEmpty(),
+          "early execution");
+      require(
+          session.definitions().size() == (line < 8 ? 0 : line < 10 ? 1 : 2), "MEND at " + line);
+    }
+    feed.limit++;
+    require(
+        events.next() instanceof macro.engine.PassCompleted && session.getPass() == 1,
+        "missing boundary");
+    feed.limit = 0;
+    require(session.definitions().get(0).getHeader().equals("C MACRO"), "nested name");
+    require(session.definitions().get(1).getBody().equals(List.of("NOP")), "nested body leaked");
+    while (events.hasNext()) {
+      require(
+          !(events.next() instanceof macro.engine.PassCompleted) && session.getPass() == 2,
+          "extra pass");
+    }
+    require(
+        session.result().equals("L_C_0_1: ADD 1 2\nJMP L_C_0_1\nNOP\nL_C_0: RET\nEND"),
+        "pass 2 labels");
+    var early = new Feed("WHILE I<2", "BYTE C'broken");
+    early.limit = 1;
+    try {
+      engine.process(early);
+      throw new AssertionError("forbidden loop accepted");
+    } catch (IllegalStateException ex) {
+      require(
+          ex.getMessage().startsWith("Строка 1: Директива WHILE") && early.read == 1,
+          "first-pass stop");
+    }
+    System.out.println(
+        "OK two passes, deferred execution, nested MEND, label reservation and streaming");
+  }
+
   /**
    * Выполняет проверку интерфейсов и сравнивает результаты всех входов из examples/audit.
    *
@@ -167,6 +243,7 @@ class CompareModes {
     String variant = args[0];
     checkCliKeys();
     Processor engine = MainKt.createProcessor();
+    checkTwoPass(engine);
     Path scratch = Files.createTempDirectory("macro audit ");
     Path output = scratch.resolve("actual result.asm");
     MainKt.main(new String[0]);
@@ -207,6 +284,48 @@ class CompareModes {
     Path custom = scratch.resolve("gui input.asm");
     Files.writeString(custom, "NOP\n");
     SwingUtilities.invokeAndWait(() -> choose("Открыть файл…", custom).stop());
+    // Исходный файл должен сохраниться даже при ошибочном выборе пути в диалоге.
+    var original = Files.readString(custom);
+    var samePath =
+        new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Dfile.encoding=UTF-8",
+                "-Dstderr.encoding=UTF-8",
+                "-cp",
+                System.getProperty("java.class.path"),
+                "MainKt",
+                "-input_file",
+                custom.toString(),
+                "-output_file",
+                custom.toString())
+            .redirectErrorStream(true)
+            .start();
+    require(
+        samePath.waitFor(10, TimeUnit.SECONDS)
+            && samePath.exitValue() == 1
+            && new String(
+                    samePath.getInputStream().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8)
+                .contains("другой файл")
+            && Files.readString(custom).equals(original),
+        "same CLI path");
+    javax.swing.Timer[] protect = new javax.swing.Timer[1];
+    SwingUtilities.invokeAndWait(() -> protect[0] = choose("Сохранить результат", custom));
+    awaitEditor();
+    SwingUtilities.invokeAndWait(
+        () -> {
+          protect[0].stop();
+          require(
+              controls.stream()
+                  .anyMatch(
+                      c ->
+                          c instanceof JLabel l
+                              && l.getText() != null
+                              && l.getText().contains("другой файл")),
+              "same GUI path");
+        });
+    require(Files.readString(custom).equals(original), "input preserved");
+    System.out.println("OK same path CLI and GUI");
     var picker =
         controls.stream()
             .filter(c -> c instanceof JComboBox<?>)

@@ -8,7 +8,10 @@ interface BatchProcessor {
      * @param source исходный текст программы.
      * @throws IllegalStateException если исходник содержит ошибку.
      */
-    fun process(source: String): String
+    fun process(source: String): String = process(source.lineSequence().iterator())
+
+    /** Читает файл построчно, затем раскрывает сохранённые вызовы. */
+    fun process(lines: Iterator<String>): String
 }
 
 /** Движок, предоставляющий также пошаговую обработку. */
@@ -19,13 +22,13 @@ interface Processor : BatchProcessor {
     /**
      * Создаёт сеанс и полностью исчерпывает его последовательность событий.
      *
-     * @param source исходный текст программы.
-     * @return результат обработки всех проходов.
+     * @param lines итератор входных строк.
+     * @return результат второго прохода.
      * @throws IllegalStateException если исходник содержит ошибку.
      */
-    override fun process(source: String): String {
+    override fun process(lines: Iterator<String>): String {
         val session = newSession()
-        session.steps(source).forEach { }
+        session.steps(lines).forEach { }
         return session.result()
     }
 }
@@ -44,7 +47,10 @@ interface ProcessingSession {
      * @param source исходник, сохраняющийся на всём протяжении запуска.
      * @return последовательность событий одного запуска.
      */
-    fun steps(source: String): Sequence<ProcessingEvent>
+    fun steps(source: String): Sequence<ProcessingEvent> = steps(source.lineSequence().iterator())
+
+    /** Последовательно выполняет оба прохода и отмечает границу событием PassCompleted. */
+    fun steps(lines: Iterator<String>): Sequence<ProcessingEvent>
 
     /** Возвращает накопленный вывод со строками, разделёнными LF. */
     fun result(): String
@@ -74,7 +80,7 @@ data class LineProcessed(
 /**
  * Определение добавлено в таблицу макросов.
  *
- * @property sourceLine номер заголовка в исходнике, начиная с единицы.
+ * @property sourceLine номер завершающей строки MEND, начиная с единицы.
  */
 data class DefinitionRegistered(
     override val sourceLine: Int,

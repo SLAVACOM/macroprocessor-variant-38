@@ -8,31 +8,25 @@ internal class LabelAllocator {
     /** Порядковый номер следующего раскрытия, начиная с нуля. */
     private var nextExpansion = 0
 
-    /** Резервирует явную метку при чтении её строки на первом проходе. */
-    fun reserveSourceLabel(name: String) {
-        reservedLabels.add(name)
+    /** Запоминает имена из исходника и значения ключей, исключая текст в кавычках. */
+    fun reserveSourceLabels(
+        line: Line,
+        topLevel: Boolean,
+    ) {
+        if (topLevel) line.label?.let(reservedLabels::add)
+        for (field in line.words.drop(1)) {
+            val value = field.substringAfter('=')
+            if (identifier.matches(value)) reservedLabels.add(value)
+        }
     }
 
-    /**
-     * Выделяет имена меток для очередного вызова макроса.
-     *
-     * @param macroName имя вызываемого макроса.
-     * @param body строки его тела.
-     * @return соответствия исходных и выделенных имён.
-     * @throws IllegalStateException если две строки тела объявляют одинаковую метку.
-     */
+    /** Назначает новым локальным меткам имена, свободные по итогам первого прохода. */
     fun forExpansion(
         macroName: String,
-        body: List<Line>,
+        names: Set<String>,
     ): Map<String, String> {
-        val names = mutableMapOf<String, String>()
-        for (line in body) {
-            val name = line.label ?: continue
-            if (name in names) line.fail("Повтор метки")
-            names[name] = uniqueLabel("${name}_${macroName}_$nextExpansion")
-        }
-        nextExpansion++
-        return names
+        val index = nextExpansion++
+        return names.associateWith { uniqueLabel("${it}_${macroName}_$index") }
     }
 
     /**

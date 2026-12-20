@@ -23,8 +23,27 @@ internal class Expansion {
     /** Суммарное число выполненных шагов внутри раскрываемых макросов. */
     private var expandedSteps = 0
 
-    /** Учитывает явную метку в момент чтения её строки. */
-    fun reserveSourceLabel(name: String) = labelAllocator.reserveSourceLabel(name)
+    /**
+     * Резервирует имена на первом проходе.
+     *
+     * @param line очередная строка исходника.
+     * @param topLevel находится ли строка вне тела макроса.
+     */
+    fun reserveSourceLabels(
+        line: Line,
+        topLevel: Boolean,
+    ) = labelAllocator.reserveSourceLabels(line, topLevel)
+
+    private val emitted = mutableSetOf<String>()
+    private val references = mutableMapOf<String, Line>()
+
+    /** Проверяем после всего вызова, чтобы разрешить переход вперёд. */
+    private fun validateTargets() {
+        for ((target, source) in references) {
+            if (target !in emitted) source.fail("Не определена локальная метка $target в выбранной ветви")
+        }
+        references.clear()
+    }
 
     /** Возвращает накопленный вывод со строками, разделёнными LF. */
     fun result(): String = output.joinToString("\n")
@@ -56,7 +75,7 @@ internal class Expansion {
             }
             val args = bindings(line, line.words.drop(1))
             if (!macro.params.keys.containsAll(args.keys)) line.fail("Неизвестный параметр")
-            val labels = labelAllocator.forExpansion(line.op, macro.body)
+            val labels = labelAllocator.forExpansion(line.op, macro.labels)
             val jumps = macro.jumps
             val params = macro.params + args
             yield(LineProcessed(line.number))
@@ -90,6 +109,7 @@ internal class Expansion {
                     }
                 yield(LineProcessed(item.number))
             }
+            validateTargets()
         }
 
     /**
@@ -175,7 +195,12 @@ internal class Expansion {
             if (assign) {
                 number(line.words[2], params, line)
             } else {
-                variables.getValue(key) + (if (line.op == "INC") 1 else -1)
+                val current = variables.getValue(key)
+                val increment = line.op == "INC"
+                if ((increment && current == Int.MAX_VALUE) || (!increment && current == Int.MIN_VALUE)) {
+                    line.fail("Переполнение Int32 при " + line.op)
+                }
+                current + (if (increment) 1 else -1)
             }
     }
 
@@ -211,8 +236,16 @@ internal class Expansion {
             }
         }
         val mnemonic = result.takeWhile { !it.isWhitespace() }
-        val rewritten = mnemonic + operandSymbol.replace(result.drop(mnemonic.length)) { labels[it.value] ?: it.value }
-        val prefix = line.label?.let { (labels[it] ?: it) + ": " }.orEmpty()
+        val rewritten =
+            mnemonic +
+                operandSymbol.replace(result.drop(mnemonic.length)) { symbol ->
+                    val target = labels[symbol.value]
+                    if (target != null) references.putIfAbsent(target, line)
+                    target ?: symbol.value
+                }
+        val name = line.label?.let { labels[it] ?: it }
+        if (name != null && !emitted.add(name)) line.fail("Повтор метки $name")
+        val prefix = name?.let { "$it: " }.orEmpty()
         output.add(prefix + rewritten)
     }
 }

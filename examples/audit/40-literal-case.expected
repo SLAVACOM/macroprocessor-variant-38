@@ -1,0 +1,2 @@
+L_M_0: BYTE C'It''s $A; L'
+JMP L_M_0

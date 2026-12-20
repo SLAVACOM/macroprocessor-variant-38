@@ -1,0 +1,7 @@
+M MACRO K=0
+IF $K>0
+L: NOP
+ENDIF
+JMP L
+MEND
+M

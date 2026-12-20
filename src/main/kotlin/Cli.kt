@@ -1,6 +1,21 @@
 import macro.engine.BatchProcessor
 import java.io.File
+import java.nio.file.Files
 import kotlin.system.exitProcess
+
+/** Сравнивает и обычные пути, и разные ссылки на один файл. */
+internal fun checkDestination(
+    input: File?,
+    output: File,
+) {
+    if (input == null) return
+    require(
+        input.canonicalFile != output.canonicalFile &&
+            !(input.exists() && output.exists() && Files.isSameFile(input.toPath(), output.toPath())),
+    ) {
+        "Выберите для результата другой файл. Исходный файл защищён от перезаписи."
+    }
+}
 
 /** Текст справки о ключах и правилах запуска из командной строки. */
 private const val HELP =
@@ -26,8 +41,11 @@ fun runCli(
         }
         require(args.size == 4 && setOf(keys[0], keys[2]) == setOf("input_file", "output_file")) { HELP }
         val files = mapOf(keys[0] to File(args[1]), keys[2] to File(args[3]))
-        val result = processor.process(files.getValue("input_file").readText())
-        files.getValue("output_file").writeText(result + "\n")
+        val input = files.getValue("input_file")
+        val output = files.getValue("output_file")
+        checkDestination(input, output)
+        val result = input.useLines(Charsets.UTF_8) { lines -> processor.process(lines.iterator()) }
+        output.writeText(result + "\n")
     } catch (e: Exception) {
         System.err.println(e.message)
         exitProcess(1)

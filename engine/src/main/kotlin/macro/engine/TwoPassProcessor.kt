@@ -31,60 +31,58 @@ private class Session : ProcessingSession {
     /** Возвращает снимок текущих значений глобальных переменных. */
     override fun globals() = expansion.globals()
 
-    /**
-     * Регистрирует определения на первом проходе и раскрывает отложенные строки на втором.
-     *
-     * @param source полный исходный текст программы.
-     * @return события обработки, включая PassCompleted между проходами.
-     */
-    override fun steps(source: String): Sequence<ProcessingEvent> =
-        sequence {
-            val lines = readLines(source).iterator()
+    private var started = false
+
+    /** Первый проход читает вход, второй исполняет отложенные строки в исходном порядке. */
+    override fun steps(lines: Iterator<String>): Sequence<ProcessingEvent> =
+        sequence<ProcessingEvent> {
+            check(!started) { "Для повторного запуска создайте новый сеанс" }
+            started = true
             val pending = mutableListOf<Line>()
+            val active = mutableListOf<Definition>()
+            val names = mutableSetOf<String>()
             var ended = false
-            for (line in lines) {
+            var number = 0
+            while (lines.hasNext()) {
+                val line = parseLine(lines.next(), ++number) ?: continue
                 if (ended) line.fail("Команды и определения после END не поддерживаются")
-                if (line.isDefinition) {
-                    define(line, lines)
-                    yield(DefinitionRegistered(line.number))
-                } else {
-                    checkStatement(line)
-                    line.label?.let(expansion::reserveSourceLabel)
-                    ended = line.mnemonic == "END"
-                    pending.add(line)
-                    yield(LineProcessed(line.number))
+                val current = active.lastOrNull()
+                when {
+                    line.isDefinition -> {
+                        val name = line.op
+                        if (name in directives || name in instructions) {
+                            line.fail("Зарезервированное имя $name для макроса не поддерживается")
+                        }
+                        if (!identifier.matches(name) || !names.add(name)) {
+                            line.fail("Недопустимое или повторное имя макроса")
+                        }
+                        active.add(Definition(line))
+                    }
+
+                    current != null && line.code == "MEND" -> {
+                        current.finish()
+                        active.removeLast()
+                        macros[current.header.op] = current
+                        yield(DefinitionRegistered(number))
+                        continue
+                    }
+
+                    current != null -> {
+                        current.append(line)
+                    }
+
+                    else -> {
+                        checkStatement(line)
+                        ended = line.mnemonic == "END"
+                        pending.add(line)
+                    }
                 }
+                expansion.reserveSourceLabels(line, current == null)
+                yield(LineProcessed(number))
             }
+            active.lastOrNull()?.header?.fail("Отсутствует MEND")
             yield(PassCompleted(1))
             pass = 2
             for (line in pending) yieldAll(expansion.process(line, macros[line.op]))
-        }
-
-    /** Читает тело из общего итератора до соответствующего MEND включительно. */
-    private fun define(
-        header: Line,
-        lines: Iterator<Line>,
-    ) {
-        val name = header.op
-        if (name in directives || name in instructions) {
-            header.fail("Зарезервированное имя $name для макроса не поддерживается")
-        }
-        if (!identifier.matches(name) || name in macros) header.fail("Недопустимое или повторное имя макроса")
-        val params = bindings(header, header.words.drop(2))
-        val body = mutableListOf<Line>()
-        for (line in lines) {
-            if (line.code == "MEND") {
-                if (name in macros) header.fail("Повторное определение макроса $name не поддерживается")
-                macros[name] = Definition(params, body)
-                return
-            }
-            if (line.isDefinition) {
-                define(line, lines)
-            } else {
-                checkStatement(line, inMacro = true)
-                body.add(line)
-            }
-        }
-        header.fail("Отсутствует MEND")
-    }
+        }.constrainOnce()
 }

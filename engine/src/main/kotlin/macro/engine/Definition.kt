@@ -54,7 +54,7 @@ internal fun checkStatement(
         line.fail("Директива $command вне макроса не поддерживается")
     }
     if (command in blockTerminators && line.words.size != 1) {
-        line.fail("Операнды $command не поддерживаются")
+        line.fail("Лишний операнд директивы $command")
     }
     if (command !in instructions && command !in directives) {
         if (inMacro) line.fail("Вызов макроса $command внутри тела не поддерживается")
@@ -65,46 +65,40 @@ internal fun checkStatement(
 private val controlDirectives = setOf("IF", "ELSE", "ENDIF")
 private val blockTerminators = setOf("ELSE", "ENDIF")
 
-/**
- * Зарегистрированный макрос с проверенным телом и готовой картой переходов.
- *
- * @property params имена параметров и их значения по умолчанию.
- * @property body команды тела в исходном порядке.
- * @throws IllegalStateException если тело содержит недопустимую команду или блок.
- */
+/** Строки каждого определения, включая вложенные, хранятся отдельно. */
 internal class Definition(
-    val params: Map<String, String>,
-    val body: List<Line>,
+    val header: Line,
 ) {
-    /** Карта переходов с индексами команд в теле. */
-    val jumps = jumps(body)
-}
+    val params = bindings(header, header.words.drop(2))
+    val body = mutableListOf<Line>()
+    val jumps = mutableMapOf<Int, Int>()
+    val labels = mutableSetOf<String>()
+    private val blocks = mutableListOf<Int>()
 
-/**
- * Сопоставляет директивы управления с их границами с помощью стека.
- *
- * @param body строки тела в порядке исполнения.
- * @return переходы между индексами открывающих и завершающих директив.
- * @throws IllegalStateException при незакрытом блоке, лишней границе или нарушении вложенности.
- */
-private fun jumps(body: List<Line>): Map<Int, Int> {
-    val stack = mutableListOf<Int>()
-    val links = mutableMapOf<Int, Int>()
-    for ((i, line) in body.withIndex()) {
+    /** При чтении строки проверяет команду и связывает границы условных блоков. */
+    fun append(line: Line) {
+        checkStatement(line, inMacro = true)
+        line.label?.let { if (!labels.add(it)) line.fail("Повтор метки $it") }
+        val index = body.size
         when (line.op) {
             "IF" -> {
-                stack.add(i)
+                blocks.add(index)
             }
 
             "ELSE", "ENDIF" -> {
-                val start = stack.removeLastOrNull() ?: line.fail("Лишний конец блока")
-                val expected = if (line.op == "ELSE") setOf("IF") else setOf("IF", "ELSE")
-                if (body[start].op !in expected) line.fail("Нарушена вложенность")
-                links[start] = i
-                if (line.op == "ELSE") stack.add(i)
+                val start = blocks.removeLastOrNull() ?: line.fail("Лишний конец блока")
+                if (line.op == "ELSE") {
+                    if (body[start].op != "IF") line.fail("Нарушена вложенность")
+                    blocks.add(index)
+                }
+                jumps[start] = index
             }
         }
+        body.add(line)
     }
-    if (stack.isNotEmpty()) body[stack.last()].fail("Незакрытый блок")
-    return links
+
+    /** Завершает проверку тела при чтении MEND. */
+    fun finish() {
+        if (blocks.isNotEmpty()) body[blocks.last()].fail("Незакрытый блок")
+    }
 }

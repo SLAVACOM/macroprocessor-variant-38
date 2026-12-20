@@ -1,0 +1,7 @@
+M MACRO P=1
+IF $P>0
+L: NOP
+ENDIF
+JMP L
+MEND
+M

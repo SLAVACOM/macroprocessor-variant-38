@@ -4,7 +4,7 @@ package macro.engine
 private val labelPattern = Regex("""^([A-Za-z_]\w*):\s*(.*)$""")
 
 /** Литералы в одинарных или двойных кавычках пропускаются при подстановках. */
-internal const val LITERAL = "'[^']*'|\"[^\"]*\""
+internal const val LITERAL = "[CX]?'[^']*'|\"[^\"]*\""
 
 /** Разделяет команду и операнды по пробельным символам. */
 private val spaceSeparator = Regex("""\s+""")
@@ -54,17 +54,18 @@ internal class Line(
     fun fail(message: String): Nothing = error("Строка $number: $message ($code)")
 }
 
-/** Разбирает только запрошенную строку и сохраняет исходную нумерацию. */
-internal fun readLines(source: String): Sequence<Line> = source.lineSequence().mapIndexedNotNull(::parseLine)
+private val byteLiteral = Regex("""(?:C'(?:[^']|'')*'|X'[a-fA-F0-9]+')""")
+private val quotedField = Regex(LITERAL)
 
-private fun parseLine(
-    index: Int,
+/** Читает одну физическую строку, сохраняя регистр и разделители в кавычках. */
+internal fun parseLine(
     raw: String,
+    number: Int,
 ): Line? {
     val code = StringBuilder()
     val words = mutableListOf<String>()
     var fieldStart = 0
-    var i = 0
+    var i = if (number == 1 && raw.startsWith('\uFEFF')) 1 else 0
     while (i < raw.length) {
         val ch = raw[i++]
         when {
@@ -74,7 +75,10 @@ private fun parseLine(
 
             ch == '\'' || ch == '"' -> {
                 val end = raw.indexOf(ch, i)
-                if (end < 0) error("Строка ${index + 1}: Незакрытый строковый литерал ($raw)")
+                if (end < 0 && code.lastOrNull() in listOf('C', 'X') && fieldStart == code.length - 1) {
+                    error("Строка $number: Не закрыта кавычка в литерале BYTE")
+                }
+                if (end < 0) error("Строка $number: Незакрытый строковый литерал ($raw)")
                 code.append(raw, i - 1, end + 1)
                 i = end + 1
             }
@@ -94,9 +98,17 @@ private fun parseLine(
     val text = code.toString().trim()
     if (text.isEmpty()) return null
     if (words.isEmpty() || text.startsWith(',') || text.endsWith(',')) {
-        error("Строка ${index + 1}: Ожидается поле рядом с запятой ($text)")
+        error("Строка $number: Ожидается поле рядом с запятой ($text)")
     }
-    return Line(index + 1, text, words)
+    val line = Line(number, text, words)
+    if (line.mnemonic == "BYTE") {
+        for (field in words.drop(1)) {
+            if ((field.startsWith("C'") || field.startsWith("X'")) && !byteLiteral.matches(field)) {
+                line.fail("Ожидается литерал BYTE C'текст' или BYTE X'01'")
+            }
+        }
+    }
+    return line
 }
 
 /**
@@ -115,7 +127,7 @@ internal fun bindings(
     for (word in words) {
         if ('=' !in word) line.fail("Ожидается ИМЯ=значение. Позиционные параметры не поддерживаются")
         val parts = word.split('=', limit = 2)
-        if (!identifier.matches(parts[0]) || parts[1].isEmpty()) {
+        if (!identifier.matches(parts[0]) || parts[1].isEmpty() || '=' in quotedField.replace(parts[1], "")) {
             line.fail("Ожидается ИМЯ=значение")
         }
         if (result.put(parts[0], parts[1]) != null) line.fail("Повтор ключа")

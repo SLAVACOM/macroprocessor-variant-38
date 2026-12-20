@@ -3,6 +3,7 @@ import macro.engine.ProcessingEvent
 import macro.engine.Processor
 import java.awt.BorderLayout
 import java.awt.Dimension
+import java.io.File
 import java.util.concurrent.ExecutionException
 import javax.swing.AbstractAction
 import javax.swing.BorderFactory
@@ -134,6 +135,7 @@ fun window(processor: Processor) {
         editingControls.add(this)
     }
     val chooser = JFileChooser()
+    var openedFile: File? = null
 
     /** Сеанс, связанный с текущим текстом исходника. */
     var session = processor.newSession()
@@ -143,12 +145,14 @@ fun window(processor: Processor) {
 
     /** Признак того, что сеанс завершился или остановлен ошибкой. */
     var completed = false
+    var failed = false
 
     /** Заменяет сеанс и очищает вывод, снятые с него таблицы и выделение строки. */
     fun reset() {
         session = processor.newSession()
         iterator = null
         completed = false
+        failed = false
         result.text = ""
         showRows(macros, emptyList())
         showRows(variables, emptyList())
@@ -198,8 +202,12 @@ fun window(processor: Processor) {
     fun advance(
         single: Boolean,
         onePass: Boolean = false,
+        after: ((String) -> Unit)? = null,
     ) {
-        if (completed) return
+        if (completed) {
+            if (!failed && after != null) inBackground({ session.result() }, after)
+            return
+        }
         val cursor = iterator ?: session.steps(source.text).iterator().also { iterator = it }
         var event: ProcessingEvent? = null
 
@@ -230,6 +238,7 @@ fun window(processor: Processor) {
          * @param error ошибка, остановившая обработку, или null.
          */
         fun display(error: Exception?) {
+            failed = error != null
             val line = event?.sourceLine
             status.text =
                 when {
@@ -247,6 +256,7 @@ fun window(processor: Processor) {
             showRows(variables, session.globals().map { listOf(it.name, it.value.toString()) })
             result.text = session.result()
             if (line != null) source.select(source.getLineStartOffset(line - 1), source.getLineEndOffset(line - 1))
+            if (completed && !failed) after?.invoke(result.text)
         }
 
         if (single) display(consume()) else inBackground(::consume, ::display)
@@ -281,6 +291,7 @@ fun window(processor: Processor) {
         try {
             val resource = checkNotNull(Processor::class.java.getResource(path)) { "Не удалось открыть пример «$title»" }
             source.text = resource.readText()
+            openedFile = null
             status.text = "Загружен пример «$title»"
         } catch (e: Exception) {
             status.text = e.message ?: "Не удалось открыть пример «$title»"
@@ -289,17 +300,31 @@ fun window(processor: Processor) {
         }
     }
     button("Открыть файл…") {
-        if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) source.text = chooser.selectedFile.readText()
+        if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
+            source.text = chooser.selectedFile.readText().removePrefix("\uFEFF")
+            openedFile = chooser.selectedFile
+        }
     }
     button("Следующий шаг") { advance(true) }
     button("До конца прохода") { advance(false, true) }
     button("Раскрыть макросы") { advance(false) }
     button("Заново") { reset() }
     button("Сохранить результат") {
-        val input = source.text
-        inBackground({ processor.process(input) }) { expanded ->
+        advance(false) { expanded ->
             if (chooser.showSaveDialog(frame) == JFileChooser.APPROVE_OPTION) {
-                chooser.selectedFile.writeText(expanded + "\n")
+                val file = chooser.selectedFile
+                checkDestination(openedFile, file)
+                if (!file.exists() ||
+                    JOptionPane.showConfirmDialog(
+                        frame,
+                        "Заменить содержимое файла " + file.name + "?",
+                        "Сохранение результата",
+                        JOptionPane.YES_NO_OPTION,
+                    ) == JOptionPane.YES_OPTION
+                ) {
+                    file.writeText(expanded + "\n")
+                    status.text = "Результат сохранён"
+                }
             }
         }
     }
