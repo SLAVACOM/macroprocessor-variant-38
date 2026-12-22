@@ -1,0 +1,2 @@
+M MACRO IF=1
+MEND

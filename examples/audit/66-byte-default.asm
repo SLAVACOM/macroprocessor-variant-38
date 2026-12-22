@@ -1,0 +1,4 @@
+M MACRO ARG=X'G0'
+L: BYTE C'Ok', $ARG
+MEND
+M

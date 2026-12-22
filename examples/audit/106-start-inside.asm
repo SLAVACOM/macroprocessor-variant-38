@@ -1,0 +1,3 @@
+M MACRO
+P START 0
+MEND

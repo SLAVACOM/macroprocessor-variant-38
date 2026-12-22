@@ -1,0 +1,8 @@
+M MACRO N=$I
+WORD $N
+MEND
+M N=5
+VAR I 2
+M
+INC I
+M

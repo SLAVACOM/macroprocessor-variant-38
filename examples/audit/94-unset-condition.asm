@@ -1,0 +1,6 @@
+VAR I
+M MACRO
+IF I<>0
+ENDIF
+MEND
+M

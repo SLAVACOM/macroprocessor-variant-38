@@ -43,7 +43,12 @@ internal class Line(
     val op = words.first()
 
     /** Показывает, стоит ли MACRO во второй позиции. */
-    val isDefinition = words.getOrNull(1) == "MACRO"
+    val isDefinition = words.getOrNull(1) == "MACRO" && op !in variableDirectives
+
+    /** Вторая форма START содержит имя программы перед директивой. */
+    val isStart =
+        mnemonic == "START" ||
+            (label == null && op !in directives && op !in instructions && identifier.matches(op) && commandWords.getOrNull(1) == "START")
 
     /**
      * Прерывает обработку с диагностикой, привязанной к исходной строке.
@@ -65,6 +70,7 @@ internal fun parseLine(
     val code = StringBuilder()
     val words = mutableListOf<String>()
     var fieldStart = 0
+    var afterComma = false
     var i = if (number == 1 && raw.startsWith('\uFEFF')) 1 else 0
     while (i < raw.length) {
         val ch = raw[i++]
@@ -79,17 +85,25 @@ internal fun parseLine(
                     error("Строка $number: Не закрыта кавычка в литерале BYTE")
                 }
                 if (end < 0) error("Строка $number: Незакрытый строковый литерал ($raw)")
+                afterComma = false
                 code.append(raw, i - 1, end + 1)
                 i = end + 1
             }
 
             ch.isWhitespace() || ch == ',' -> {
                 if (fieldStart < code.length) words.add(code.substring(fieldStart))
+                if (ch == ',') {
+                    if (afterComma || words.size <= 1 || (words.size == 2 && (words[1] == "MACRO" || words[0].endsWith(":")))) {
+                        error("Строка $number: Ожидается поле рядом с запятой ($raw)")
+                    }
+                    afterComma = true
+                }
                 code.append(ch)
                 fieldStart = code.length
             }
 
             else -> {
+                afterComma = false
                 code.append(ch.uppercaseChar())
             }
         }
@@ -102,13 +116,16 @@ internal fun parseLine(
     }
     val line = Line(number, text, words)
     if (line.mnemonic == "BYTE") {
-        for (field in words.drop(1)) {
-            if ((field.startsWith("C'") || field.startsWith("X'")) && !byteLiteral.matches(field)) {
-                line.fail("Ожидается литерал BYTE C'текст' или BYTE X'01'")
-            }
-        }
+        words.forEach { line.checkByteField(it) }
     }
     return line
+}
+
+/** Одна и та же проверка действует для исходного поля и подставленного значения. */
+internal fun Line.checkByteField(field: String) {
+    if ((field.startsWith("C'") || field.startsWith("X'")) && !byteLiteral.matches(field)) {
+        fail("Ожидается литерал BYTE C'текст' или BYTE X'01'")
+    }
 }
 
 /**
@@ -116,7 +133,7 @@ internal fun parseLine(
  *
  * @param line строка для привязки диагностики.
  * @param words аргументы в форме ИМЯ=значение.
- * @return соответствия имён и значений.
+ * @return соответствия имён и значений. В заголовке пустое значение обозначает обязательный ключ.
  * @throws IllegalStateException если запись некорректна или ключ повторён.
  */
 internal fun bindings(
@@ -126,11 +143,13 @@ internal fun bindings(
     val result = mutableMapOf<String, String>()
     for (word in words) {
         if ('=' !in word) line.fail("Ожидается ИМЯ=значение. Позиционные параметры не поддерживаются")
-        val parts = word.split('=', limit = 2)
-        if (!identifier.matches(parts[0]) || parts[1].isEmpty() || '=' in quotedField.replace(parts[1], "")) {
+        val (name, value) = word.split('=', limit = 2)
+        if (!identifier.matches(name) || '=' in quotedField.replace(value, "")) {
             line.fail("Ожидается ИМЯ=значение")
         }
-        if (result.put(parts[0], parts[1]) != null) line.fail("Повтор ключа")
+        line.checkName(name)
+        if (value.isEmpty() && !line.isDefinition) line.fail("При вызове укажите значение параметра $name")
+        if (result.put(name, value) != null) line.fail("Повтор ключа")
     }
     return result
 }

@@ -1,0 +1,5 @@
+M MACRO A=1 B=2
+ADD $A $B
+MEND
+M A=3,B=4
+END

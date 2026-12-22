@@ -1,0 +1,5 @@
+M MACRO V=0
+L: BYTE C'Go', $V
+MEND
+M V=X'FF'
+BYTE X'FF'

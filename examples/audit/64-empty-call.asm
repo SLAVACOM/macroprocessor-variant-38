@@ -1,0 +1,4 @@
+M MACRO N=5
+NOP
+MEND
+M N=

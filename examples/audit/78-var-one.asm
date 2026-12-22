@@ -1,0 +1,4 @@
+VAR I
+SET I 2
+INC I
+WORD $I

@@ -1,0 +1,6 @@
+VAR I
+M N=$I
+SET I 2
+M MACRO N=
+WORD $N
+MEND

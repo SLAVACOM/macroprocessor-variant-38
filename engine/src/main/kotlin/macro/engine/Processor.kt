@@ -111,9 +111,9 @@ data class DefinitionSnapshot(
  * Снимок глобальной переменной макропроцессора.
  *
  * @property name нормализованное имя.
- * @property value текущее целочисленное значение.
+ * @property value целое значение или null до первого присваивания.
  */
 data class VariableSnapshot(
     val name: String,
-    val value: Int,
+    val value: Int?,
 )

@@ -1,0 +1,12 @@
+VAR X 2
+M N=$X
+M N=$X
+M MACRO N=
+DEC X
+IF N>=2
+ADD $N $X
+ELSE
+SUB $N $X
+ENDIF
+MEND
+END

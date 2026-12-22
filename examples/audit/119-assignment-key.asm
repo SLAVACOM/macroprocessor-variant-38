@@ -1,0 +1,8 @@
+M MACRO N=0
+SET I $N
+WORD $I
+MEND
+VAR I 0
+VAR X 3
+M N=$X
+END

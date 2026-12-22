@@ -1,0 +1,5 @@
+VAR I 3
+WORD $I
+INC I
+WORD $I
+END

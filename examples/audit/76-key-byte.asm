@@ -1,0 +1,4 @@
+M MACRO V=0
+BYTE $V
+MEND
+M V=X'GG'

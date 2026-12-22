@@ -1,0 +1,7 @@
+VAR I 2
+M MACRO N=0
+DEC I
+WORD $N
+MEND
+M N=$I
+WORD $I

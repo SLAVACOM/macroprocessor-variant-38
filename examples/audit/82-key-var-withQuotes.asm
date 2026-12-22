@@ -1,0 +1,5 @@
+VAR I 3
+M MACRO N=0
+BYTE $N
+MEND
+M N='$I'

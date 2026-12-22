@@ -1,0 +1,4 @@
+M MACRO I=2
+MEND
+VAR I 1
+M

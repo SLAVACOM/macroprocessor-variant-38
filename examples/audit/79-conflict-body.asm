@@ -1,0 +1,7 @@
+M MACRO I=0
+VAR I 0
+IF $I<2
+INC I
+ENDIF
+MEND
+M

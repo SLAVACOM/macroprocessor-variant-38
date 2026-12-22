@@ -41,12 +41,19 @@ private class Session : ProcessingSession {
             val pending = mutableListOf<Line>()
             val active = mutableListOf<Definition>()
             val names = mutableSetOf<String>()
+            // Имена нужны для проверки заголовков. Значения появятся только на втором проходе.
+            val declared = mutableSetOf<String>()
+            var hasCode = false
             var ended = false
             var number = 0
             while (lines.hasNext()) {
                 val line = parseLine(lines.next(), ++number) ?: continue
                 if (ended) line.fail("Команды и определения после END не поддерживаются")
                 val current = active.lastOrNull()
+                if (current == null && line.isStart && hasCode) {
+                    line.fail("START допустима только один раз в начале программы")
+                }
+                hasCode = true
                 when {
                     line.isDefinition -> {
                         val name = line.op
@@ -56,7 +63,11 @@ private class Session : ProcessingSession {
                         if (!identifier.matches(name) || !names.add(name)) {
                             line.fail("Недопустимое или повторное имя макроса")
                         }
-                        active.add(Definition(line))
+                        val definition = Definition(line)
+                        for (key in definition.params.keys) {
+                            if (key in declared) line.fail("Параметр $key совпадает с переменной")
+                        }
+                        active.add(definition)
                     }
 
                     current != null && line.code == "MEND" -> {
@@ -73,6 +84,10 @@ private class Session : ProcessingSession {
 
                     else -> {
                         checkStatement(line)
+                        if (line.op in variableDirectives) {
+                            line.checkVariable(emptySet())
+                            if (line.op == "VAR") declared.add(line.words[1])
+                        }
                         ended = line.mnemonic == "END"
                         pending.add(line)
                     }
@@ -83,6 +98,9 @@ private class Session : ProcessingSession {
             active.lastOrNull()?.header?.fail("Отсутствует MEND")
             yield(PassCompleted(1))
             pass = 2
-            for (line in pending) yieldAll(expansion.process(line, macros[line.op]))
+            for (line in pending) {
+                val macro = if (line.isStart) null else macros[line.op]
+                yieldAll(expansion.process(line, macro))
+            }
         }.constrainOnce()
 }

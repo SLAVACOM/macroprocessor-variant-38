@@ -3,16 +3,35 @@ package macro.engine
 /** Распознаёт ссылку на параметр или глобальную переменную после знака доллара. */
 private val reference = Regex("""$LITERAL|\x24([A-Za-z_]\w*)""")
 
-/** Выделяет два операнда и оператор отношения. */
-private val condition = Regex("""(\S+?)\s*(<=|>=|==|!=|<>|=|<|>)\s*(\S+)""")
-
 /** Находит имена, которые можно заменить в операндах выходной команды. */
 private val operandSymbol = Regex("""$LITERAL|\b[A-Z_]\w*\b""")
 
 /** Выполняет директивы и накапливает результат и значения переменных одного сеанса. */
 internal class Expansion {
     /** Значения глобальных переменных текущего сеанса. */
-    private val variables = mutableMapOf<String, Int>()
+    private data class Variable(
+        val declaration: Int,
+        val value: Int?,
+    )
+
+    private val variables = mutableMapOf<String, Variable>()
+
+    private fun checkParams(
+        macro: Definition,
+        line: Line,
+    ) {
+        for (name in macro.params.keys) {
+            if (name in variables) line.fail("Параметр $name совпадает с переменной")
+        }
+    }
+
+    private fun readVariable(
+        name: String,
+        line: Line,
+    ): Int {
+        val variable = variables[name] ?: line.fail("Неизвестное имя $name")
+        return variable.value ?: line.fail("Переменной $name не присвоено значение")
+    }
 
     /** Сформированные строки выходного текста. */
     private val output = mutableListOf<String>()
@@ -49,7 +68,7 @@ internal class Expansion {
     fun result(): String = output.joinToString("\n")
 
     /** Возвращает снимок текущих значений глобальных переменных. */
-    fun globals(): List<VariableSnapshot> = variables.map { (name, value) -> VariableSnapshot(name, value) }
+    fun globals(): List<VariableSnapshot> = variables.map { (name, value) -> VariableSnapshot(name, value.value) }
 
     /**
      * Обрабатывает обычную строку либо раскрывает связанный с ней макрос.
@@ -65,7 +84,7 @@ internal class Expansion {
     ): Sequence<ProcessingEvent> =
         sequence {
             if (macro == null) {
-                if (line.op in setOf("VAR", "SET", "INC", "DEC")) {
+                if (line.op in variableDirectives) {
                     change(line, emptyMap())
                 } else {
                     emit(line, emptyMap(), emptyMap())
@@ -73,11 +92,18 @@ internal class Expansion {
                 yield(LineProcessed(line.number))
                 return@sequence
             }
+            checkParams(macro, line)
             val args = bindings(line, line.words.drop(1))
             if (!macro.params.keys.containsAll(args.keys)) line.fail("Неизвестный параметр")
+            // Фиксируем значения до первого шага тела. Переопределённые умолчания не вычисляются.
+            val params =
+                macro.params.mapValues { (name, default) ->
+                    val raw = args[name] ?: default
+                    if (raw.isEmpty()) line.fail("Не задан обязательный параметр $name для макроса ${line.op}")
+                    value(raw, emptyMap(), line)
+                }
             val labels = labelAllocator.forExpansion(line.op, macro.labels)
             val jumps = macro.jumps
-            val params = macro.params + args
             yield(LineProcessed(line.number))
             var pc = 0
             while (pc < macro.body.size) {
@@ -86,7 +112,7 @@ internal class Expansion {
                 pc =
                     when (item.op) {
                         "IF" -> {
-                            if (test(item, params)) pc + 1 else jumps.getValue(pc) + 1
+                            if (test(item, params, macro.conditions.getValue(pc))) pc + 1 else jumps.getValue(pc) + 1
                         }
 
                         "ELSE" -> {
@@ -113,7 +139,7 @@ internal class Expansion {
         }
 
     /**
-     * Выполняет текстовые подстановки. Параметр имеет приоритет перед переменной.
+     * Выполняет текстовые подстановки. Содержимое кавычек сохраняется.
      *
      * @param text текст с подстановками.
      * @param params действующие параметры раскрытия.
@@ -128,7 +154,7 @@ internal class Expansion {
     ): String =
         reference.replace(text) { match ->
             val key = match.groups[1]?.value ?: return@replace match.value
-            params[key] ?: variables[key]?.toString() ?: line.fail("Неизвестное имя $key")
+            params[key] ?: readVariable(key, line).toString()
         }
 
     /**
@@ -146,7 +172,8 @@ internal class Expansion {
         line: Line,
     ): Int {
         val resolved = params[token] ?: value(token, params, line)
-        return variables[resolved] ?: resolved.toIntOrNull() ?: line.fail("Ожидается целое число")
+        if (resolved in variables) return readVariable(resolved, line)
+        return resolved.toIntOrNull() ?: line.fail("Ожидается целое число")
     }
 
     /**
@@ -154,15 +181,16 @@ internal class Expansion {
      *
      * @param line строка условной директивы.
      * @param params действующие параметры раскрытия.
+     * @param comparison разобранное при чтении тела условие.
      * @return признак истинности заданного сравнения.
      * @throws IllegalStateException если условие или его операнды некорректны.
      */
     private fun test(
         line: Line,
         params: Map<String, String>,
+        comparison: Comparison,
     ): Boolean {
-        val match = condition.matchEntire(line.code.removePrefix(line.op).trim()) ?: line.fail("Ошибка сравнения")
-        val (left, op, right) = match.destructured
+        val (left, op, right) = comparison
         val a = number(left, params, line)
         val b = number(right, params, line)
         return when (op) {
@@ -186,22 +214,30 @@ internal class Expansion {
         line: Line,
         params: Map<String, String>,
     ) {
-        val assign = line.op == "VAR" || line.op == "SET"
-        if (line.words.size != (if (assign) 3 else 2)) line.fail("Ошибка числа операндов")
         val key = line.words[1]
-        if (!identifier.matches(key)) line.fail("Ошибка имени")
-        if (line.op != "VAR" && key !in variables) line.fail("Необъявленная переменная")
-        variables[key] =
-            if (assign) {
+        val previous = variables[key]
+        if (line.op == "VAR") {
+            // Одна строка VAR может исполняться снова при каждом новом вызове макроса.
+            if (previous != null && previous.declaration != line.number) {
+                line.fail("Повторное объявление переменной $key")
+            }
+            val initial = line.words.getOrNull(2)?.let { number(it, params, line) }
+            variables[key] = Variable(line.number, initial)
+            return
+        }
+        if (previous == null) line.fail("Необъявленная переменная $key")
+        val next =
+            if (line.op == "SET") {
                 number(line.words[2], params, line)
             } else {
-                val current = variables.getValue(key)
+                val current = readVariable(key, line)
                 val increment = line.op == "INC"
                 if ((increment && current == Int.MAX_VALUE) || (!increment && current == Int.MIN_VALUE)) {
                     line.fail("Переполнение Int32 при " + line.op)
                 }
                 current + (if (increment) 1 else -1)
             }
+        variables[key] = previous.copy(value = next)
     }
 
     /**
@@ -219,18 +255,17 @@ internal class Expansion {
     ) {
         val command = line.command
         val words = line.commandWords
-        if (words.first() !in instructions && words.getOrNull(1) != "START") {
+        if (words.first() !in instructions && !line.isStart) {
             line.fail("Команда ${line.mnemonic} не поддерживается или макрос не определён")
         }
         val result = value(command, params, line)
-        val startAt =
-            when {
-                words.first() == "START" -> 0
-                words.getOrNull(1) == "START" -> 1
-                else -> -1
+        if (line.mnemonic == "BYTE" && result != command) {
+            for (field in line.words) {
+                if ('$' in field) line.checkByteField(value(field, params, line))
             }
-        if (startAt >= 0) {
-            val operands = words.drop(startAt + 1)
+        }
+        if (line.isStart) {
+            val operands = words.drop(if (words.first() == "START") 1 else 2)
             if (operands.size > 1 || operands.any { (it.toIntOrNull() ?: -1) < 0 }) {
                 line.fail("Неверный операнд START")
             }

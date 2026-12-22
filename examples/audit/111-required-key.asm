@@ -1,0 +1,4 @@
+M MACRO N=
+WORD $N
+MEND
+M N=3

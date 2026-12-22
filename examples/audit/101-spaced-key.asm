@@ -1,0 +1,2 @@
+M MACRO N = 2
+MEND

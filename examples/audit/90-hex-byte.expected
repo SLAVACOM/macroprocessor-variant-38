@@ -1,0 +1,2 @@
+L_M_0: BYTE C'Go', X'FF'
+BYTE X'FF'

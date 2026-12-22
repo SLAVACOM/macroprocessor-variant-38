@@ -1,0 +1,7 @@
+VAR X 3
+M MACRO N=0
+IF $N>0
+WORD $N
+ENDIF
+MEND
+M N=$X

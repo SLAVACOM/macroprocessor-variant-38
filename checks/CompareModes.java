@@ -379,7 +379,9 @@ class CompareModes {
           require(area(false).getText().isEmpty(), "reselecting the demo clears the result");
         });
     System.out.println("OK CLI keys and F1 help");
-    try (var files = Files.list(Path.of("examples/audit"))) {
+    try (var regular = Files.list(Path.of("examples/audit"));
+        var extra = Files.list(Path.of("checks/extra"))) {
+      var files = java.util.stream.Stream.concat(regular, extra);
       for (Path file : files.filter(p -> p.toString().endsWith(".asm")).sorted().toList()) {
         String source = Files.readString(file);
         String expected =

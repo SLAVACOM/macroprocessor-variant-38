@@ -253,7 +253,7 @@ fun window(processor: Processor) {
                     definition.body.mapIndexed { i, text -> listOf(if (i == 0) definition.header else "", text) }
                 },
             )
-            showRows(variables, session.globals().map { listOf(it.name, it.value.toString()) })
+            showRows(variables, session.globals().map { listOf(it.name, it.value?.toString() ?: "не задано") })
             result.text = session.result()
             if (line != null) source.select(source.getLineStartOffset(line - 1), source.getLineEndOffset(line - 1))
             if (completed && !failed) after?.invoke(result.text)

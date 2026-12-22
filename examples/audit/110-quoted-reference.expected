@@ -1,0 +1,2 @@
+BYTE C'$BAD, ;text'
+BYTE "X'GG'"

@@ -1,0 +1,3 @@
+M MACRO A=3
+MEND
+M ,A=2

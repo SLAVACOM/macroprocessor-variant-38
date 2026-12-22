@@ -1,0 +1,2 @@
+VAR I
+WORD $I

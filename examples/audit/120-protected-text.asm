@@ -1,0 +1,5 @@
+M MACRO N=0
+BYTE $N
+MEND
+M N=C'Ab, ,,X; $BAD'
+END

@@ -1,0 +1,8 @@
+M MACRO N=
+VAR I
+SET I $N
+INC I
+WORD $I
+MEND
+M N=1
+M N=4

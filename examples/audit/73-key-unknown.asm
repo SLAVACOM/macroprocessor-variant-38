@@ -1,0 +1,4 @@
+M MACRO N=0
+WORD $N
+MEND
+M N=$BAD

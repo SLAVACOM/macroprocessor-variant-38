@@ -1,0 +1,5 @@
+M MACRO N=0
+NOP
+MEND
+M N=$BAD
+END
