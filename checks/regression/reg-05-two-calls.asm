@@ -1,0 +1,7 @@
+M MACRO K=1
+L: NOP
+JMP L
+JMP L_M_$K
+MEND
+M K=0
+M

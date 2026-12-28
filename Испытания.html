@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Испытания макропроцессора. Вариант 38</title>
-<style>body{margin:34px auto;padding:0 20px;max-width:860px;color:#1b3249;font:16px/1.53 "Segoe UI",sans-serif}h1{font-size:30px;line-height:1.13}b{color:#065f59}pre{padding:10px;background:#f1f5f8;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 Consolas,monospace}details{border-bottom:1px solid #dfe4eb}summary{cursor:pointer;padding:9px 0}summary:hover{background:#f6fafb}summary span{float:right;color:#066254;font-size:14px}small{color:#486176}a{color:#0a628a}@media(max-width:600px){summary span{float:none;display:block}}</style><body><small>Домашняя работа · Системное программирование</small><h1>Испытания макропроцессора. Вариант 38</h1><p><b>136 из 136 · Ядро, консоль и графический режим</b></p><p>Корректных входов — 55. Ожидаемых отказов — 81. Каждый сценарий учтён один раз.</p><p>При первом проходе вложенный и внешний макросы регистрируются на своих MEND. Таблица переменных и вывод до начала второго прохода остаются пустыми. Во втором проходе тестовый итератор запрещает повторное обращение к источнику строк. Для 120 входов эталоны приведены в examples/audit, для 16 дополнительных — в checks/extra. Исполняемый файл Windows проверен на том же наборе. Для допустимых входов проверены команды результата. Для ошибок проверены номер строки и начало сообщения. В консоли отклонённый вход оставляет прежний выходной файл без изменений. Отдельно проверены справка F1, пять встроенных примеров, открытие, сохранение, сброс и запрет записи поверх исходника в CLI и Swing.</p><p><a href="Отчёт-38.pdf">Отчёт</a> · <a href="Методичка-38.pdf">Методичка</a></p><details><summary>Как повторить проверку</summary><pre>В PowerShell из папки проекта с установленным JDK 17 выполните команды
+<style>body{margin:34px auto;padding:0 20px;max-width:860px;color:#1b3249;font:16px/1.53 "Segoe UI",sans-serif}h1{font-size:30px;line-height:1.13}b{color:#065f59}pre{padding:10px;background:#f1f5f8;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 Consolas,monospace}details{border-bottom:1px solid #dfe4eb}summary{cursor:pointer;padding:9px 0}summary:hover{background:#f6fafb}summary span{float:right;color:#066254;font-size:14px}small{color:#486176}a{color:#0a628a}@media(max-width:600px){summary span{float:none;display:block}}</style><body><small>Домашняя работа · Системное программирование</small><h1>Испытания макропроцессора. Вариант 38</h1><p><b>142 из 142 · Ядро, консоль и графический режим</b></p><p>Корректных входов — 60. Ожидаемых отказов — 82. Каждый сценарий учтён один раз.</p><p>При первом проходе вложенный и внешний макросы регистрируются на своих MEND. Таблица переменных и вывод до начала второго прохода остаются пустыми. Во втором проходе тестовый итератор запрещает повторное обращение к источнику строк. Для 120 входов эталоны приведены в examples/audit, для 16 дополнительных — в checks/extra, для 6 проверок меток — в checks/regression. Исполняемый файл Windows проверен на том же наборе. Для допустимых входов проверены команды результата. Для ошибок проверены номер строки и начало сообщения. В консоли отклонённый вход оставляет прежний выходной файл без изменений. Отдельно проверены справка F1, пять встроенных примеров, открытие, сохранение, сброс и запрет записи поверх исходника в CLI и Swing.</p><p><a href="Отчёт-38.pdf">Отчёт</a> · <a href="Методичка-38.pdf">Методичка</a></p><details><summary>Как повторить проверку</summary><pre>В PowerShell из папки проекта с установленным JDK 17 выполните команды
 
 .\gradlew.bat installDist
 $cp = (Get-ChildItem build/install/macro-38/lib/*.jar).FullName -join &quot;;&quot;
@@ -1054,4 +1054,67 @@ END
 </pre><p>Полученный текст</p><pre>ADD 4 0
 ADD 9 9
 ADD 1 0
-END</pre></details></body></html>
+END</pre></details><h2>Имена меток после подстановки</h2><details><summary><span>Пройдено</span>reg-01-late-symbol.asm</summary>
+ <small>Код выхода 0 · <a href="checks/regression/reg-01-late-symbol.asm">Вход</a> · <a href="checks/regression/reg-01-late-symbol.expected">Эталон</a></small>
+ <p>Исходный текст</p><pre>M MACRO
+L: NOP
+MEND
+M
+VAR I 0
+JMP L_M_$I
+END</pre><p>Полученный текст</p><pre>L_M_0_1: NOP
+JMP L_M_0
+END</pre></details><details><summary><span>Пройдено</span>reg-02-late-refs.asm</summary>
+ <small>Код выхода 0 · <a href="checks/regression/reg-02-late-refs.asm">Вход</a> · <a href="checks/regression/reg-02-late-refs.expected">Эталон</a></small>
+ <p>Исходный текст</p><pre>M MACRO
+JMP L
+L: NOP
+JMP L
+MEND
+M
+VAR I 0
+WORD L_M_$I
+WORD L_M_0_1</pre><p>Полученный текст</p><pre>JMP L_M_0_2
+L_M_0_2: NOP
+JMP L_M_0_2
+WORD L_M_0
+WORD L_M_0_1</pre></details><details><summary><span>Пройдено</span>reg-03-early-symbol.asm</summary>
+ <small>Код выхода 0 · <a href="checks/regression/reg-03-early-symbol.asm">Вход</a> · <a href="checks/regression/reg-03-early-symbol.expected">Эталон</a></small>
+ <p>Исходный текст</p><pre>VAR I 0
+JMP L_M_$I
+M
+M MACRO
+L: NOP
+MEND</pre><p>Полученный текст</p><pre>JMP L_M_0
+L_M_0_1: NOP</pre></details><details><summary><span>Пройдено</span>reg-04-quoted-symbol.asm</summary>
+ <small>Код выхода 0 · <a href="checks/regression/reg-04-quoted-symbol.asm">Вход</a> · <a href="checks/regression/reg-04-quoted-symbol.expected">Эталон</a></small>
+ <p>Исходный текст</p><pre>M MACRO
+L: NOP
+JMP L
+MEND
+M
+BYTE C&#x27;L_M_$BAD L_M_0&#x27;</pre><p>Полученный текст</p><pre>L_M_0: NOP
+JMP L_M_0
+BYTE C&#x27;L_M_$BAD L_M_0&#x27;</pre></details><details><summary><span>Пройдено</span>reg-05-two-calls.asm</summary>
+ <small>Код выхода 0 · <a href="checks/regression/reg-05-two-calls.asm">Вход</a> · <a href="checks/regression/reg-05-two-calls.expected">Эталон</a></small>
+ <p>Исходный текст</p><pre>M MACRO K=1
+L: NOP
+JMP L
+JMP L_M_$K
+MEND
+M K=0
+M</pre><p>Полученный текст</p><pre>L_M_0_1: NOP
+JMP L_M_0_1
+JMP L_M_0
+L_M_1_1: NOP
+JMP L_M_1_1
+JMP L_M_1</pre></details><details><summary><span>Пройдено</span>reg-06-missing-target.asm</summary>
+ <small>Код выхода 1 · <a href="checks/regression/reg-06-missing-target.asm">Вход</a> · <a href="checks/regression/reg-06-missing-target.expected">Эталон</a></small>
+ <p>Исходный текст</p><pre>M MACRO K=0
+IF $K&gt;0
+L: NOP
+ENDIF
+JMP L
+JMP L_M_$K
+MEND
+M</pre><p>Диагностика. Прежний выходной файл сохранён.</p><pre>Строка 5: Не определена локальная метка L_M_0_1 в выбранной ветви (JMP L)</pre></details></body></html>

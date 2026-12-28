@@ -380,8 +380,11 @@ class CompareModes {
         });
     System.out.println("OK CLI keys and F1 help");
     try (var regular = Files.list(Path.of("examples/audit"));
-        var extra = Files.list(Path.of("checks/extra"))) {
-      var files = java.util.stream.Stream.concat(regular, extra);
+        var extra = Files.list(Path.of("checks/extra"));
+        var regression = Files.list(Path.of("checks/regression"))) {
+      var files =
+          java.util.stream.Stream.concat(
+              java.util.stream.Stream.concat(regular, extra), regression);
       for (Path file : files.filter(p -> p.toString().endsWith(".asm")).sorted().toList()) {
         String source = Files.readString(file);
         String expected =

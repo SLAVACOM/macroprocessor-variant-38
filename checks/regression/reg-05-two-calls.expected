@@ -1,0 +1,6 @@
+L_M_0_1: NOP
+JMP L_M_0_1
+JMP L_M_0
+L_M_1_1: NOP
+JMP L_M_1_1
+JMP L_M_1

@@ -1,0 +1,3 @@
+L_M_0_1: NOP
+JMP L_M_0
+END

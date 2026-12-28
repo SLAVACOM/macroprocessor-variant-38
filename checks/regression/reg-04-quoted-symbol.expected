@@ -1,0 +1,3 @@
+L_M_0: NOP
+JMP L_M_0
+BYTE C'L_M_$BAD L_M_0'

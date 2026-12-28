@@ -1,3 +1,9 @@
+Вариант 38. Windows, JDK 17.0.14
+Gradle build check installDist packageWindows и Spotless прошли успешно.
+Ядро, консоль и Swing прошли по 142 из 142 проверок.
+Получено 60 верных результатов и 82 ожидаемых отказов.
+Macro38-CLI.exe прошёл 142 из 142 проверок.
+
 OK two passes, deferred execution, nested MEND, label reservation and streaming
 OK same path CLI and GUI
 OK CLI keys and F1 help
@@ -17,6 +23,12 @@ OK extra-13-labels-scope.asm
 OK extra-14-wrong-key.asm
 OK extra-15-key-reset.asm
 OK extra-16-nested-forward.asm
+OK reg-01-late-symbol.asm
+OK reg-02-late-refs.asm
+OK reg-03-early-symbol.asm
+OK reg-04-quoted-symbol.asm
+OK reg-05-two-calls.asm
+OK reg-06-missing-target.asm
 OK 01-keywords.asm
 OK 02-forward.asm
 OK 03-nested.asm

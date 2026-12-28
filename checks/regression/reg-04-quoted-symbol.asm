@@ -1,0 +1,6 @@
+M MACRO
+L: NOP
+JMP L
+MEND
+M
+BYTE C'L_M_$BAD L_M_0'
