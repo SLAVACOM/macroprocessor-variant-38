@@ -250,7 +250,7 @@ fun window(processor: Processor) {
             showRows(
                 macros,
                 session.definitions().flatMap { definition ->
-                    definition.body.mapIndexed { i, text -> listOf(if (i == 0) definition.header else "", text) }
+                    definition.body.ifEmpty { listOf("") }.mapIndexed { i, text -> listOf(if (i == 0) definition.header else "", text) }
                 },
             )
             showRows(variables, session.globals().map { listOf(it.name, it.value?.toString() ?: "не задано") })

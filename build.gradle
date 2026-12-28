@@ -4,9 +4,28 @@ plugins {
     id 'com.diffplug.spotless' version '8.12.0'
 }
 repositories { mavenCentral() }
-kotlin { jvmToolchain(17) }
+// Use the JDK running Gradle, but keep the application compatible with Java 17.
+allprojects {
+    pluginManager.withPlugin('org.jetbrains.kotlin.jvm') {
+        java {
+            sourceCompatibility = JavaVersion.VERSION_17
+            targetCompatibility = JavaVersion.VERSION_17
+        }
+        tasks.withType(JavaCompile).configureEach { options.release = 17 }
+        kotlin {
+            compilerOptions {
+                jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+                freeCompilerArgs.add('-Xjdk-release=17')
+            }
+        }
+    }
+}
 application { mainClass = 'MainKt' }
-dependencies { implementation project(':engine') }
+tasks.named('run') { standardInput = System.in }
+dependencies {
+    implementation project(':engine')
+    testImplementation 'org.jetbrains.kotlin:kotlin-test'
+}
 
 spotless {
     kotlin {
@@ -15,7 +34,7 @@ spotless {
     }
     java {
         target 'checks/**/*.java'
-        googleJavaFormat('1.24.0')
+        googleJavaFormat(JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_26) ? '1.30.0' : '1.24.0')
     }
     format 'gradleScripts', {
         target 'build.gradle', 'settings.gradle', 'engine/build.gradle'
@@ -25,10 +44,6 @@ spotless {
 }
 
 def appName = "Macro${project.name.split('-').last()}"
-def java17 = javaToolchains.launcherFor {
-    languageVersion = JavaLanguageVersion.of(17)
-}
-
 def installedApp = tasks.named('installDist').map { it.destinationDir }
 def consoleLauncher = layout.projectDirectory.file('gradle/windows-console.properties')
 
@@ -48,9 +63,9 @@ def registerAppImage = { String taskName, String platform, String outputFolder, 
             if (!System.getProperty('os.name').startsWith(platform == 'macOS' ? 'Mac' : platform)) {
                 throw new GradleException("$taskName must run on $platform.")
             }
-            def jpackage = java17.get().metadata.installationPath.file("bin/$packager").asFile
+            def jpackage = new File(System.getProperty('java.home'), "bin/$packager")
             if (!jpackage.isFile()) {
-                throw new GradleException("Use a full JDK 17 with jpackage to package the $platform application.")
+                throw new GradleException("Use a full JDK with jpackage to package the $platform application.")
             }
             stagingDirectory = java.nio.file.Files.createTempDirectory(temporaryDir.toPath(), 'image-').toFile()
             commandLine([jpackage, '--type', 'app-image', '--name', appName,

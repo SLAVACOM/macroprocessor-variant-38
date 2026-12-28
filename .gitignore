@@ -2,6 +2,7 @@
 .kotlin/
 .idea/
 build/
+/output.txt
 *.iml
 ~$*.docx
 /Report-38.docx

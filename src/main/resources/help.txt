@@ -13,6 +13,10 @@
 Macro38.exe открывает редактор, Macro38-CLI.exe принимает ключи из примеров ниже. Для переноса используйте всю папку Macro38 со встроенной Java.
 
 Консоль из каталога проекта
+Для интерактивного меню выберите в IDEA «Макропроцессор 38 — консоль» или выполните ./gradlew -q --console=plain run --args="-interactive".
+Команды 1 и 2 выполняют шаг и обработку до конца. Команда п (или p) завершает текущий проход. Введите 3 для исходника, 4 для результата, 5 для переменных, 6 для определений, 9 для имён. Команда 7 сохраняет результат после обработки, 8 начинает заново, 0 завершает работу.
+
+Файловый режим
 .\gradlew.bat run --args="-input_file src/main/resources/demo.asm -output_file result.asm"
 .\gradlew.bat run --args="/input_file src/main/resources/demo.asm /output_file result.asm"
 .\gradlew.bat run --args="-help"

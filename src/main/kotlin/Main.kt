@@ -6,7 +6,7 @@ import javax.swing.SwingUtilities
 fun createProcessor(): Processor = TwoPassProcessor()
 
 /**
- * Запускает графический редактор или файловую обработку.
+ * Запускает графический редактор, интерактивную консоль или файловую обработку.
  *
  * @param args ключи и пути для CLI. Пустой массив открывает окно Swing.
  */

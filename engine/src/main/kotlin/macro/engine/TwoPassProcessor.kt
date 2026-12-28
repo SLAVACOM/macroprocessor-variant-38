@@ -25,7 +25,7 @@ private class Session : ProcessingSession {
     override fun definitions() =
         macros.map { (name, macro) ->
             val header = (listOf(name, "MACRO") + macro.params.map { (k, v) -> "$k=$v" }).joinToString(" ")
-            DefinitionSnapshot(header, macro.body.map { it.code }.ifEmpty { listOf("") })
+            DefinitionSnapshot(header, macro.body.map { it.code }, macro.header.number)
         }
 
     /** Возвращает снимок текущих значений глобальных переменных. */

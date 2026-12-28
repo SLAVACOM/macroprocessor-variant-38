@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Макропроцессор 38 — консоль" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="MainKt" />
+    <option name="PROGRAM_PARAMETERS" value="-interactive" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <module name="macro-38.main" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
